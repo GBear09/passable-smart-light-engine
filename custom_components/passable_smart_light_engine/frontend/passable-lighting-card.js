@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.13.0";
+const CARD_VERSION = "2.14.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -3020,6 +3020,7 @@ class PassableLightingCard extends LitElement {
             this._modalFloorFilter = "active";
           }}
         >
+          <ha-ripple></ha-ripple>
           Active (${metrics.onLights})
         </button>
         ${floors.map(
@@ -3032,6 +3033,7 @@ class PassableLightingCard extends LitElement {
                 this._modalFloorFilter = f.id;
               }}
             >
+              <ha-ripple></ha-ripple>
               ${f.name}
             </button>
           `
@@ -3045,6 +3047,7 @@ class PassableLightingCard extends LitElement {
           }}
           title="Show brightness dimmer scoped to currently selected lights"
         >
+          <ha-ripple></ha-ripple>
           <ha-icon icon="mdi:brightness-6" style="--mdc-icon-size:13px;"></ha-icon>
           <span>${scopeLabel} Dimmer</span>
         </button>
@@ -3996,6 +3999,7 @@ class PassableLightingCard extends LitElement {
                       class="segmented-mode-btn ${lnMode === "fixed_time" ? "active" : ""}"
                       @click=${() => this._setRoomDraftField("late_night_condition_type", "fixed_time")}
                     >
+                      <ha-ripple></ha-ripple>
                       🕒 Fixed Schedule
                     </button>
                     <button
@@ -4003,6 +4007,7 @@ class PassableLightingCard extends LitElement {
                       class="segmented-mode-btn ${lnMode === "datetime_helper" ? "active" : ""}"
                       @click=${() => this._setRoomDraftField("late_night_condition_type", "datetime_helper")}
                     >
+                      <ha-ripple></ha-ripple>
                       📅 Time Helpers
                     </button>
                     <button
@@ -4010,6 +4015,7 @@ class PassableLightingCard extends LitElement {
                       class="segmented-mode-btn ${lnMode === "entity_state" ? "active" : ""}"
                       @click=${() => this._setRoomDraftField("late_night_condition_type", "entity_state")}
                     >
+                      <ha-ripple></ha-ripple>
                       🔌 Entity / State
                     </button>
                   </div>
@@ -4749,6 +4755,7 @@ class PassableLightingCard extends LitElement {
                 class="segmented-mode-btn ${mode === mc.id ? "active" : ""}"
                 @click=${() => onFieldChange("light_mode", mc.id)}
               >
+                <ha-ripple></ha-ripple>
                 ${mc.label}
               </button>
             `
@@ -8376,21 +8383,35 @@ class PassableLightingCard extends LitElement {
       .slider-track {
         position: relative;
         flex: 1;
-        height: 8px;
-        border-radius: var(--m3-radius-full);
-        background: var(--m3-surface-highest);
+        height: 16px;
+        border-radius: 8px;
+        background: var(--md-sys-color-secondary-container, var(--m3-surface-highest));
         display: flex;
         align-items: center;
       }
+      .slider-track::after {
+        content: "";
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--m3-primary);
+        pointer-events: none;
+        z-index: 1;
+      }
       .slider-track.small {
-        width: 68px;
+        width: 76px;
         flex: none;
       }
       .slider-fill {
         height: 100%;
-        border-radius: var(--m3-radius-full);
+        border-radius: 8px 2px 2px 8px;
         background: var(--m3-amber);
         pointer-events: none;
+        z-index: 1;
       }
       .slider-fill.master {
         background: linear-gradient(90deg, var(--m3-amber), color-mix(in srgb, var(--m3-amber) 75%, #fff));
@@ -8405,6 +8426,7 @@ class PassableLightingCard extends LitElement {
         appearance: none;
         background: transparent;
         cursor: pointer;
+        z-index: 2;
       }
       .dimmer-range:disabled {
         cursor: default;
@@ -8413,24 +8435,29 @@ class PassableLightingCard extends LitElement {
       .dimmer-range::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
-        width: 16px;
-        height: 16px;
+        width: 4px;
+        height: 26px;
         border-radius: var(--m3-radius-full);
         background: var(--m3-amber);
-        border: 2px solid var(--m3-surface-low);
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-        transition: transform var(--m3-spatial-fast);
+        border: none;
+        box-shadow: 0 0 0 3px var(--m3-surface-low);
+        transition: width var(--m3-effects-fast), height var(--m3-effects-fast);
       }
       .dimmer-range:active::-webkit-slider-thumb {
-        transform: scale(1.15);
+        width: 2px;
+        height: 30px;
       }
       .dimmer-range::-moz-range-thumb {
-        width: 16px;
-        height: 16px;
+        width: 4px;
+        height: 26px;
         border-radius: var(--m3-radius-full);
         background: var(--m3-amber);
-        border: 2px solid var(--m3-surface-low);
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        border: none;
+        box-shadow: 0 0 0 3px var(--m3-surface-low);
+      }
+      .dimmer-range:active::-moz-range-thumb {
+        width: 2px;
+        height: 30px;
       }
 
       /* FLOOR LAYOUTS (TILES, RINGS, ROWS) */
@@ -9157,19 +9184,21 @@ class PassableLightingCard extends LitElement {
         text-decoration: underline;
       }
 
-      /* TOAST */
+      /* TOAST (M3 SNACKBAR) */
       .card-toast {
         position: fixed;
-        bottom: 18px;
-        right: 18px;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
         z-index: 10001;
-        padding: 8px 14px;
-        border-radius: var(--m3-radius-md);
-        background: var(--m3-surface-highest);
-        border: 1px solid var(--m3-primary);
-        color: var(--m3-on-surface);
-        font-size: 12.5px;
-        font-weight: 600;
+        padding: 10px 16px;
+        border-radius: 4px;
+        background: var(--md-sys-color-inverse-surface, #303030);
+        color: var(--md-sys-color-inverse-on-surface, #f5f5f5);
+        font-size: 13px;
+        font-weight: 500;
+        max-width: calc(100vw - 32px);
+        box-sizing: border-box;
         box-shadow: var(--md-sys-elevation-level3, 0 8px 24px rgba(0, 0, 0, 0.35));
         pointer-events: none;
       }
@@ -9348,8 +9377,10 @@ class PassableLightingCard extends LitElement {
         gap: 5px;
       }
       .modal-filter-pill {
-        padding: 5px 11px;
-        min-height: 30px;
+        position: relative;
+        overflow: hidden;
+        padding: 6px 12px;
+        min-height: 34px;
         border-radius: var(--m3-radius-full);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
         background: var(--m3-surface);
@@ -10665,14 +10696,23 @@ class PassableLightingCard extends LitElement {
       }
       .room-cfg-input {
         width: 100%;
+        min-height: 40px;
         box-sizing: border-box;
-        padding: 8px 10px;
-        border-radius: var(--m3-radius-sm);
-        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 70%, transparent);
-        background: var(--m3-surface-highest);
+        padding: 8px 12px;
+        border-radius: 4px;
+        border: 1px solid var(--md-sys-color-outline, var(--m3-outline-variant, #79747e));
+        background: transparent;
         color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12.5px;
+        transition: border-color var(--m3-effects-fast), border-width var(--m3-effects-fast);
+      }
+      .room-cfg-input:focus,
+      .room-cfg-input:focus-visible {
+        outline: none;
+        border-color: var(--m3-primary);
+        border-width: 2px;
+        padding: 7px 11px;
       }
       .room-cfg-color {
         width: 100%;
@@ -10684,8 +10724,42 @@ class PassableLightingCard extends LitElement {
         cursor: pointer;
       }
       .room-cfg-range {
+        -webkit-appearance: none;
+        appearance: none;
         width: 100%;
-        accent-color: var(--m3-primary);
+        height: 16px;
+        border-radius: 8px;
+        background: var(--md-sys-color-secondary-container, var(--m3-surface-highest));
+        outline: none;
+        cursor: pointer;
+        margin: 6px 0;
+      }
+      .room-cfg-range::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 4px;
+        height: 26px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-primary);
+        border: none;
+        box-shadow: 0 0 0 3px var(--m3-surface-low);
+        transition: width var(--m3-effects-fast), height var(--m3-effects-fast);
+      }
+      .room-cfg-range:active::-webkit-slider-thumb {
+        width: 2px;
+        height: 30px;
+      }
+      .room-cfg-range::-moz-range-thumb {
+        width: 4px;
+        height: 26px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-primary);
+        border: none;
+        box-shadow: 0 0 0 3px var(--m3-surface-low);
+      }
+      .room-cfg-range:active::-moz-range-thumb {
+        width: 2px;
+        height: 30px;
       }
       .room-cfg-toggle-row {
         display: flex;
@@ -10700,44 +10774,65 @@ class PassableLightingCard extends LitElement {
       }
       .cfg-switch-pill {
         position: relative;
-        width: 44px;
-        height: 26px;
+        width: 52px;
+        height: 32px;
         border-radius: var(--m3-radius-full);
-        border: none;
+        border: 2px solid var(--md-sys-color-outline, var(--m3-outline-variant, #79747e));
         background: var(--m3-surface-highest);
+        box-sizing: border-box;
         cursor: pointer;
         flex-shrink: 0;
-        transition: background var(--m3-effects-fast), transform var(--m3-spatial-fast);
-      }
-      .cfg-switch-pill:active {
-        transform: scale(0.95);
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast);
       }
       .cfg-switch-pill.on {
         background: var(--m3-primary);
+        border-color: var(--m3-primary);
       }
       .cfg-switch-knob {
         position: absolute;
-        top: 3px;
-        left: 3px;
-        width: 20px;
-        height: 20px;
+        top: 50%;
+        left: 6px;
+        width: 16px;
+        height: 16px;
         border-radius: var(--m3-radius-full);
-        background: #ffffff;
-        transition: transform var(--m3-spatial-fast);
+        background: var(--md-sys-color-outline, var(--m3-outline-variant, #79747e));
+        transform: translateY(-50%);
+        transition: transform var(--m3-spatial-fast), width var(--m3-spatial-fast), height var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .cfg-switch-pill:active .cfg-switch-knob {
+        width: 28px;
+        height: 28px;
+        left: 0;
       }
       .cfg-switch-pill.on .cfg-switch-knob {
-        transform: translateX(18px);
+        width: 24px;
+        height: 24px;
+        background: var(--m3-on-primary, #ffffff);
+        transform: translate(18px, -50%);
+      }
+      .cfg-switch-pill.on:active .cfg-switch-knob {
+        width: 28px;
+        height: 28px;
+        left: 6px;
+        transform: translate(16px, -50%);
       }
       .segmented-mode-row {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
+        display: flex;
+        gap: 2px;
+        background: transparent;
+        width: 100%;
       }
       .segmented-mode-btn {
-        padding: 7px 6px;
-        min-height: 34px;
-        border-radius: var(--m3-radius-sm);
-        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        position: relative;
+        overflow: hidden;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px 6px;
+        min-height: 38px;
+        border-radius: 8px;
+        border: none;
         background: var(--m3-surface-high);
         color: var(--m3-on-surface-variant);
         font-family: inherit;
@@ -10745,15 +10840,23 @@ class PassableLightingCard extends LitElement {
         font-weight: 600;
         cursor: pointer;
         text-align: center;
-        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .segmented-mode-btn:first-child {
+        border-top-left-radius: var(--m3-radius-full);
+        border-bottom-left-radius: var(--m3-radius-full);
+      }
+      .segmented-mode-btn:last-child {
+        border-top-right-radius: var(--m3-radius-full);
+        border-bottom-right-radius: var(--m3-radius-full);
       }
       .segmented-mode-btn:active {
         transform: scale(0.96);
       }
       .segmented-mode-btn.active {
-        border-color: var(--m3-primary);
-        background: var(--m3-primary-container);
-        color: var(--m3-on-primary-container);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-secondary-container);
+        color: var(--m3-on-secondary-container);
       }
       .room-cfg-info-banner {
         padding: 8px 10px;
@@ -11548,12 +11651,21 @@ class PassableLightingCardEditor extends LitElement {
       }
       .custom-select {
         width: 100%;
-        padding: 10px 12px;
-        border-radius: var(--md-sys-shape-corner-small, 8px);
-        background: var(--md-sys-color-surface-container-highest, var(--card-background-color, rgba(128, 128, 128, 0.12)));
+        min-height: 44px;
+        padding: 10px 14px;
+        border-radius: 4px;
+        background: transparent;
         color: var(--md-sys-color-on-surface, var(--primary-text-color));
-        border: 1px solid var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.25)));
+        border: 1px solid var(--md-sys-color-outline, var(--divider-color, #79747e));
         font-size: 0.9rem;
+        box-sizing: border-box;
+      }
+      .custom-select:focus,
+      .custom-select:focus-visible {
+        outline: none;
+        border-color: var(--md-sys-color-primary, var(--primary-color));
+        border-width: 2px;
+        padding: 9px 13px;
       }
       .custom-select:focus-visible,
       .add-btn:focus-visible,
