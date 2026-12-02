@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.12.0";
+const CARD_VERSION = "2.13.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -292,6 +292,15 @@ class PassableLightingCard extends LitElement {
     if (layout === "rings") return 3;
     if (layout === "rows") return 5;
     return 4;
+  }
+
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: "auto",
+      min_rows: 2,
+    };
   }
 
   connectedCallback() {
@@ -2920,8 +2929,8 @@ class PassableLightingCard extends LitElement {
                 cx="${p.x.toFixed(1)}"
                 cy="${p.y.toFixed(1)}"
                 r="${hasLearned ? "3.4" : "2.8"}"
-                fill="${hasLearned ? "#f59e0b" : "var(--ha-card-background, #1c1c1e)"}"
-                stroke="${hasLearned ? "var(--ha-card-background, #1c1c1e)" : "#f59e0b"}"
+                fill="${hasLearned ? "var(--m3-amber, #f59e0b)" : "var(--ha-card-background, var(--m3-surface-low))"}"
+                stroke="${hasLearned ? "var(--ha-card-background, var(--m3-surface-low))" : "var(--m3-amber, #f59e0b)"}"
                 stroke-width="1.6"
               ></circle>
               ${showCallout
@@ -5823,6 +5832,15 @@ class PassableLightingCard extends LitElement {
 
           <div class="popup-header">
             <div class="popup-header-left">
+              <button
+                type="button"
+                class="close-button"
+                @click=${() => this._closeModal()}
+                aria-label="Close"
+                title="Close"
+              >
+                <ha-icon icon="mdi:close"></ha-icon>
+              </button>
               <div class="light-zone-icon-wrap ${anyOn ? "lit" : ""}">
                 <ha-icon icon="mdi:lightbulb-multiple" style="--mdc-icon-size:20px;"></ha-icon>
               </div>
@@ -5864,18 +5882,10 @@ class PassableLightingCard extends LitElement {
                       title="Switch to Light Stats"
                       aria-label="Switch to Light Stats"
                     >
-                      <ha-icon icon="mdi:chart-line" style="--mdc-icon-size:16px;"></ha-icon>
+                      <ha-icon icon="mdi:chart-line" style="--mdc-icon-size:18px;"></ha-icon>
                     </button>
                   `
                 : ""}
-              <button
-                type="button"
-                class="close-button"
-                @click=${() => this._closeModal()}
-                aria-label="Close"
-              >
-                <ha-icon icon="mdi:close"></ha-icon>
-              </button>
             </div>
           </div>
 
@@ -7690,6 +7700,15 @@ class PassableLightingCard extends LitElement {
 
           <div class="popup-header">
             <div class="popup-header-left">
+              <button
+                type="button"
+                class="close-button"
+                @click=${() => this._closeStatsModal()}
+                aria-label="Close"
+                title="Close"
+              >
+                <ha-icon icon="mdi:close"></ha-icon>
+              </button>
               <div class="light-zone-icon-wrap lit">
                 <ha-icon icon="mdi:chart-line" style="--mdc-icon-size:20px;"></ha-icon>
               </div>
@@ -7739,7 +7758,7 @@ class PassableLightingCard extends LitElement {
                 title="Refresh stats"
                 aria-label="Refresh stats"
               >
-                <ha-icon icon="mdi:refresh" style="--mdc-icon-size:16px;"></ha-icon>
+                <ha-icon icon="mdi:refresh" style="--mdc-icon-size:18px;"></ha-icon>
               </button>
 
               <button
@@ -7749,16 +7768,7 @@ class PassableLightingCard extends LitElement {
                 title="Switch to Lighting Command Center"
                 aria-label="Switch to Lighting Command Center"
               >
-                <ha-icon icon="mdi:tune-variant" style="--mdc-icon-size:16px;"></ha-icon>
-              </button>
-
-              <button
-                type="button"
-                class="close-button"
-                @click=${() => this._closeStatsModal()}
-                aria-label="Close"
-              >
-                <ha-icon icon="mdi:close"></ha-icon>
+                <ha-icon icon="mdi:tune-variant" style="--mdc-icon-size:18px;"></ha-icon>
               </button>
             </div>
           </div>
@@ -7946,14 +7956,76 @@ class PassableLightingCard extends LitElement {
     return css`
       :host {
         display: block;
+        font-family: var(--ha-font-family-body, var(--font-family, inherit));
+
+        /* Material 3 Expressive Surface Hierarchy (Nerwyn Material You v5 + HA fallbacks) */
+        --m3-surface-low: var(--md-sys-color-surface-container-low, var(--card-background-color, #fff));
+        --m3-surface: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.08));
+        --m3-surface-high: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.12));
+        --m3-surface-highest: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.16));
+        --m3-on-surface: var(--md-sys-color-on-surface, var(--primary-text-color));
+        --m3-on-surface-variant: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        --m3-outline-variant: var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.22)));
+
+        /* Material 3 Accent Roles */
+        --m3-primary: var(--md-sys-color-primary, var(--primary-color, #03a9f4));
+        --m3-on-primary: var(--md-sys-color-on-primary, var(--text-primary-color, #fff));
+        --m3-primary-container: var(--md-sys-color-primary-container, color-mix(in srgb, var(--m3-primary) 18%, transparent));
+        --m3-on-primary-container: var(--md-sys-color-on-primary-container, var(--m3-primary));
+        --m3-secondary-container: var(--md-sys-color-secondary-container, color-mix(in srgb, var(--m3-primary) 14%, var(--m3-surface-high)));
+        --m3-on-secondary-container: var(--md-sys-color-on-secondary-container, var(--m3-on-surface));
+        --m3-tertiary: var(--md-sys-color-tertiary, #8b5cf6);
+        --m3-tertiary-container: var(--md-sys-color-tertiary-container, color-mix(in srgb, var(--m3-tertiary) 18%, transparent));
+        --m3-on-tertiary-container: var(--md-sys-color-on-tertiary-container, var(--m3-tertiary));
+        --m3-error: var(--md-sys-color-error, var(--error-color, #dc2626));
+        --m3-error-container: var(--md-sys-color-error-container, color-mix(in srgb, var(--m3-error) 18%, transparent));
+        --m3-on-error-container: var(--md-sys-color-on-error-container, var(--m3-error));
+
+        /* Harmonized Semantic & Lighting Colors */
+        --m3-good: var(--success-color, #16a34a);
+        --m3-warn: var(--warning-color, #d97706);
+        --m3-danger: var(--error-color, #dc2626);
+        --m3-info: var(--info-color, #0284c7);
+        --m3-amber: var(--state-light-active-color, var(--amber-color, var(--warning-color, #f59e0b)));
+
+        /* Material 3 Expressive Shape Scale */
+        --m3-radius-card: var(--ha-card-border-radius, var(--md-sys-shape-corner-extra-large, 28px));
+        --m3-radius-inner: clamp(16px, calc(var(--ha-card-border-radius, 28px) - 8px), 20px);
+        --m3-radius-lg: var(--md-sys-shape-corner-large, 16px);
+        --m3-radius-md: var(--md-sys-shape-corner-medium, 12px);
+        --m3-radius-sm: var(--md-sys-shape-corner-small, 8px);
+        --m3-radius-full: var(--md-sys-shape-corner-full, 9999px);
+
+        /* Material 3 Expressive Spring Motion */
+        --m3-spatial-fast: var(--md-sys-motion-expressive-spatial-fast, 350ms cubic-bezier(0.42, 1.67, 0.21, 0.90));
+        --m3-spatial-default: var(--md-sys-motion-expressive-spatial-default, 500ms cubic-bezier(0.38, 1.21, 0.22, 1.00));
+        --m3-effects-fast: var(--md-sys-motion-expressive-effects-fast, 150ms cubic-bezier(0.31, 0.94, 0.34, 1.00));
+        --m3-effects-default: var(--md-sys-motion-expressive-effects-default, 200ms cubic-bezier(0.34, 0.80, 0.34, 1.00));
+
+        /* State Layers & Focus */
+        --m3-state-hover: color-mix(in srgb, var(--m3-on-surface) 8%, transparent);
+        --m3-state-press: color-mix(in srgb, var(--m3-on-surface) 12%, transparent);
+        --m3-focus-ring: var(--wa-focus-ring, 3px solid var(--md-sys-color-secondary, var(--m3-primary)));
+      }
+
+      button:focus-visible,
+      .light-zone-card:focus-visible,
+      .passable-accordion-header:focus-visible,
+      .holiday-banner:focus-visible,
+      .holiday-light-ov-head:focus-visible,
+      .stats-usage-row:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: var(--m3-focus-ring);
+        outline-offset: 2px;
       }
 
       ha-card {
-        border-radius: var(--ha-card-border-radius, 12px);
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        box-shadow: var(--ha-card-box-shadow, 0 2px 4px rgba(0, 0, 0, 0.1));
+        border-radius: var(--m3-radius-card);
+        background: var(--ha-card-background, var(--m3-surface-low));
+        box-shadow: var(--ha-card-box-shadow, var(--md-sys-elevation-level1, 0 2px 4px rgba(0, 0, 0, 0.1)));
         overflow: hidden;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         position: relative;
       }
 
@@ -7962,7 +8034,7 @@ class PassableLightingCard extends LitElement {
         padding: 16px 16px 14px;
         display: flex;
         flex-direction: column;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
+        border-bottom: 1px solid var(--m3-outline-variant);
         margin-bottom: 12px;
         gap: 4px;
       }
@@ -7973,15 +8045,18 @@ class PassableLightingCard extends LitElement {
         width: 100%;
       }
       .title {
-        font-size: 24px;
-        font-weight: 500;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-emphasized-headline-small-size, 22px);
+        font-weight: var(--md-sys-typescale-emphasized-headline-small-weight, 600);
+        line-height: var(--md-sys-typescale-headline-small-line-height, 28px);
+        letter-spacing: var(--md-sys-typescale-headline-small-tracking, -0.01em);
         margin: 0;
-        letter-spacing: -0.01em;
         display: flex;
         align-items: center;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        color: var(--m3-on-surface);
       }
       .header-subtitle-row {
         display: flex;
@@ -7991,8 +8066,10 @@ class PassableLightingCard extends LitElement {
         margin-top: 2px;
       }
       .subtitle {
-        color: var(--secondary-text-color, #757575);
-        font-size: 14px;
+        color: var(--m3-on-surface-variant);
+        font-size: var(--md-sys-typescale-body-medium-size, 14px);
+        line-height: var(--md-sys-typescale-body-medium-line-height, 20px);
+        font-weight: var(--md-sys-typescale-body-medium-weight, 400);
         margin: 0;
       }
 
@@ -8018,10 +8095,10 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         gap: 6px 10px;
         padding: 7px 12px;
-        border-radius: max(12px, calc(var(--ha-card-border-radius, 20px) - 8px));
-        min-height: 36px;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        border-radius: var(--m3-radius-inner);
+        min-height: 40px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         box-sizing: border-box;
       }
       .summary-strip-left {
@@ -8035,100 +8112,121 @@ class PassableLightingCard extends LitElement {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 5px;
+        gap: 6px;
         flex-shrink: 0;
       }
       .summary-status-dot {
         width: 8px;
         height: 8px;
-        border-radius: 50%;
+        border-radius: var(--m3-radius-full);
         flex-shrink: 0;
-        background: var(--disabled-text-color, #94a3b8);
+        background: var(--m3-on-surface-variant);
+        opacity: 0.55;
       }
       .summary-status-dot.on {
-        background: #f59e0b;
-        box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+        background: var(--m3-amber);
+        opacity: 1;
+        box-shadow: 0 0 6px color-mix(in srgb, var(--m3-amber) 60%, transparent);
       }
       .summary-sep {
         opacity: 0.4;
         font-size: 12px;
       }
       .strip-active-pill {
-        padding: 2px 9px;
-        border-radius: 999px;
+        padding: 4px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
         font-size: 12px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--secondary-text-color);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
-        transition: all 0.18s ease;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .strip-active-pill:hover {
+        background: color-mix(in srgb, var(--m3-surface-high) 90%, var(--m3-on-surface));
+      }
+      .strip-active-pill:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .strip-active-pill.lit {
-        background: rgba(245, 158, 11, 0.14);
-        border-color: rgba(245, 158, 11, 0.40);
-        color: #f59e0b;
+        background: color-mix(in srgb, var(--m3-amber) 15%, transparent);
+        border-color: color-mix(in srgb, var(--m3-amber) 42%, transparent);
+        color: var(--m3-amber);
       }
       .strip-active-pill.drawer-open {
-        background: rgba(245, 158, 11, 0.24);
-        border-color: #f59e0b;
+        background: color-mix(in srgb, var(--m3-amber) 24%, transparent);
+        border-color: var(--m3-amber);
       }
       .strip-link-btn {
         background: none;
         border: none;
-        padding: 0;
+        padding: 2px 4px;
+        border-radius: var(--m3-radius-sm);
         font-family: inherit;
         font-size: 13px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         cursor: pointer;
+        transition: color var(--m3-effects-fast), background var(--m3-effects-fast), transform var(--m3-spatial-fast);
       }
       .strip-link-btn:hover {
-        color: var(--primary-color, #03a9f4);
+        color: var(--m3-primary);
+        background: var(--m3-state-hover);
+      }
+      .strip-link-btn:active {
+        transform: scale(0.96);
       }
       .strip-metric-text {
         font-size: 12.5px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
 
       .zone-inline-chip {
         display: inline-flex;
         align-items: center;
-        padding: 2px 8px;
-        border-radius: 999px;
+        padding: 3px 9px;
+        border-radius: var(--m3-radius-full);
         font-size: 12px;
         font-weight: 700;
         line-height: 1.25;
         white-space: nowrap;
         flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
       }
       .zone-inline-chip.info {
-        background: rgba(14, 165, 233, 0.16);
-        color: #0284c7;
-        border: 1px solid rgba(14, 165, 233, 0.30);
+        background: color-mix(in srgb, var(--m3-info) 16%, transparent);
+        color: var(--m3-info);
+        border: 1px solid color-mix(in srgb, var(--m3-info) 32%, transparent);
       }
       .zone-inline-chip.warning {
-        background: rgba(245, 158, 11, 0.16);
-        color: #d97706;
-        border: 1px solid rgba(245, 158, 11, 0.36);
+        background: color-mix(in srgb, var(--m3-warn) 16%, transparent);
+        color: var(--m3-warn);
+        border: 1px solid color-mix(in srgb, var(--m3-warn) 36%, transparent);
       }
       .zone-inline-chip.neutral {
-        background: rgba(128, 128, 128, 0.14);
-        color: var(--secondary-text-color);
-        border: 1px solid rgba(128, 128, 128, 0.24);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
       }
       .zone-inline-chip.clickable {
         cursor: pointer;
       }
+      .zone-inline-chip.clickable:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
+      }
       .zone-inline-chip.info.clickable:hover {
-        background: rgba(14, 165, 233, 0.26);
+        background: color-mix(in srgb, var(--m3-info) 24%, transparent);
       }
       .zone-inline-chip.warning.clickable:hover {
-        background: rgba(245, 158, 11, 0.26);
+        background: color-mix(in srgb, var(--m3-warn) 24%, transparent);
       }
 
       .alert-pill-btn,
@@ -8136,39 +8234,52 @@ class PassableLightingCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2px 8px;
-        border-radius: 999px;
+        padding: 5px 11px;
+        min-height: 32px;
+        border-radius: var(--m3-radius-full);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
         white-space: nowrap;
         border: 1px solid transparent;
-        transition: all 0.15s ease;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .alert-pill-btn:active,
+      .all-off-pill-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .all-off-pill-btn {
-        background: rgba(245, 158, 11, 0.16);
-        color: #f59e0b;
-        border-color: rgba(245, 158, 11, 0.38);
+        background: color-mix(in srgb, var(--m3-amber) 16%, transparent);
+        color: var(--m3-amber);
+        border-color: color-mix(in srgb, var(--m3-amber) 38%, transparent);
       }
       .all-off-pill-btn:hover {
-        background: rgba(245, 158, 11, 0.26);
+        background: color-mix(in srgb, var(--m3-amber) 24%, transparent);
       }
       .icon-circle-btn {
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
+        width: 36px;
+        height: 36px;
+        border-radius: var(--m3-radius-full);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.10));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.20));
-        color: var(--primary-text-color);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
+        color: var(--m3-on-surface);
         cursor: pointer;
-        transition: border-color 0.15s ease;
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
       }
       .icon-circle-btn:hover {
-        border-color: var(--primary-color, #03a9f4);
+        background: var(--m3-state-hover);
+        border-color: var(--m3-primary);
+      }
+      .icon-circle-btn:active {
+        background: var(--m3-state-press);
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
       }
 
       /* HOLIDAY ACCENT BANNER */
@@ -8177,11 +8288,14 @@ class PassableLightingCard extends LitElement {
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 7px 10px;
-        border-radius: max(12px, calc(var(--ha-card-border-radius, 20px) - 8px));
+        padding: 8px 11px;
+        border-radius: var(--m3-radius-inner);
         border: 1.5px solid transparent;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .holiday-banner:active {
+        transform: scale(0.99);
       }
       .holiday-banner-left {
         display: flex;
@@ -8191,9 +8305,9 @@ class PassableLightingCard extends LitElement {
         flex: 1;
       }
       .holiday-icon-badge {
-        width: 30px;
-        height: 30px;
-        border-radius: 9px;
+        width: 32px;
+        height: 32px;
+        border-radius: var(--m3-radius-sm);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -8218,14 +8332,20 @@ class PassableLightingCard extends LitElement {
         text-overflow: ellipsis;
       }
       .holiday-action-btn {
-        padding: 3px 10px;
-        border-radius: 999px;
+        padding: 5px 12px;
+        min-height: 32px;
+        border-radius: var(--m3-radius-full);
         border: 1px solid currentColor;
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
         flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .holiday-action-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
 
       /* MASTER DIMMER & SLIDERS */
@@ -8238,7 +8358,7 @@ class PassableLightingCard extends LitElement {
       .master-label {
         font-size: 12.5px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         flex-shrink: 0;
       }
       .master-pct {
@@ -8247,18 +8367,18 @@ class PassableLightingCard extends LitElement {
         font-size: 12.5px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         flex-shrink: 0;
       }
       .master-pct.lit {
-        color: #f59e0b;
+        color: var(--m3-amber);
       }
       .slider-track {
         position: relative;
         flex: 1;
         height: 8px;
-        border-radius: 999px;
-        background: rgba(148, 163, 184, 0.22);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-highest);
         display: flex;
         align-items: center;
       }
@@ -8268,12 +8388,12 @@ class PassableLightingCard extends LitElement {
       }
       .slider-fill {
         height: 100%;
-        border-radius: 999px;
-        background: #f59e0b;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-amber);
         pointer-events: none;
       }
       .slider-fill.master {
-        background: linear-gradient(90deg, #f59e0b, #fbbf24);
+        background: linear-gradient(90deg, var(--m3-amber), color-mix(in srgb, var(--m3-amber) 75%, #fff));
       }
       .dimmer-range {
         position: absolute;
@@ -8293,19 +8413,23 @@ class PassableLightingCard extends LitElement {
       .dimmer-range::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: #f59e0b;
-        border: 2px solid var(--ha-card-background, #fff);
+        width: 16px;
+        height: 16px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-amber);
+        border: 2px solid var(--m3-surface-low);
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+        transition: transform var(--m3-spatial-fast);
+      }
+      .dimmer-range:active::-webkit-slider-thumb {
+        transform: scale(1.15);
       }
       .dimmer-range::-moz-range-thumb {
-        width: 14px;
-        height: 14px;
-        border-radius: 50%;
-        background: #f59e0b;
-        border: 2px solid var(--ha-card-background, #fff);
+        width: 16px;
+        height: 16px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-amber);
+        border: 2px solid var(--m3-surface-low);
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
       }
 
@@ -8318,26 +8442,30 @@ class PassableLightingCard extends LitElement {
       .light-zone-card {
         position: relative;
         overflow: hidden;
-        border-radius: max(12px, calc(var(--ha-card-border-radius, 20px) - 8px));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
+        border-radius: var(--m3-radius-inner);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         cursor: pointer;
-        transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), box-shadow var(--m3-effects-default), transform var(--m3-spatial-fast);
       }
       .light-zone-card:hover {
-        border-color: rgba(var(--rgb-primary-color, 3, 169, 244), 0.38);
+        background: color-mix(in srgb, var(--m3-surface) 92%, var(--m3-on-surface));
+        border-color: color-mix(in srgb, var(--m3-primary) 42%, transparent);
+      }
+      .light-zone-card:active {
+        transform: scale(0.985);
       }
       .light-zone-card.lit {
-        background: rgba(245, 158, 11, 0.10);
-        border-color: rgba(245, 158, 11, 0.42);
-        box-shadow: 0 3px 10px rgba(245, 158, 11, 0.12);
+        background: color-mix(in srgb, var(--m3-amber) 12%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-amber) 42%, transparent);
+        box-shadow: 0 3px 10px color-mix(in srgb, var(--m3-amber) 14%, transparent);
       }
       .light-zone-card.selected {
-        border-color: var(--primary-color, #03a9f4);
-        box-shadow: 0 0 0 1px var(--primary-color, #03a9f4);
+        border-color: var(--m3-primary);
+        box-shadow: 0 0 0 1px var(--m3-primary);
       }
       .light-zone-card.tile {
-        padding: 8px 10px;
+        padding: 9px 10px;
       }
       .light-zone-card.tile.span-2 {
         grid-column: span 2;
@@ -8358,26 +8486,26 @@ class PassableLightingCard extends LitElement {
       .light-zone-icon-wrap {
         width: 38px;
         height: 38px;
-        border-radius: 11px;
+        border-radius: var(--m3-radius-md);
         display: flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        background: rgba(128, 128, 128, 0.14);
-        color: var(--secondary-text-color);
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        transition: all 0.2s ease;
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        transition: background var(--m3-effects-default), color var(--m3-effects-fast), border-color var(--m3-effects-fast), box-shadow var(--m3-effects-default);
       }
       .light-zone-icon-wrap.compact {
-        width: 32px;
-        height: 32px;
-        border-radius: 10px;
+        width: 34px;
+        height: 34px;
+        border-radius: var(--m3-radius-sm);
       }
       .light-zone-icon-wrap.lit {
-        background: rgba(245, 158, 11, 0.20);
-        color: #f59e0b;
-        border-color: rgba(245, 158, 11, 0.45);
-        box-shadow: 0 0 8px rgba(245, 158, 11, 0.20);
+        background: color-mix(in srgb, var(--m3-amber) 20%, transparent);
+        color: var(--m3-amber);
+        border-color: color-mix(in srgb, var(--m3-amber) 45%, transparent);
+        box-shadow: 0 0 8px color-mix(in srgb, var(--m3-amber) 20%, transparent);
       }
       .tile-text {
         min-width: 0;
@@ -8392,7 +8520,7 @@ class PassableLightingCard extends LitElement {
       .tile-name {
         font-size: 13px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -8400,16 +8528,16 @@ class PassableLightingCard extends LitElement {
       .override-dot {
         width: 6px;
         height: 6px;
-        border-radius: 50%;
-        background: #f59e0b;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-amber);
         display: inline-block;
         flex-shrink: 0;
       }
       .notify-dot {
         width: 6px;
         height: 6px;
-        border-radius: 50%;
-        background: #0ea5e9;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-info);
         display: inline-block;
         flex-shrink: 0;
       }
@@ -8419,10 +8547,10 @@ class PassableLightingCard extends LitElement {
         gap: 3px;
         font-size: 12px;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .tile-sub.lit {
-        color: #f59e0b;
+        color: var(--m3-amber);
         font-weight: 600;
       }
       .tile-controls {
@@ -8435,27 +8563,36 @@ class PassableLightingCard extends LitElement {
         font-size: 13.5px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .tile-pct.lit {
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .floor-power-btn {
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
+        width: 34px;
+        height: 34px;
+        border-radius: var(--m3-radius-full);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.12));
-        color: var(--secondary-text-color);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
-        transition: all 0.15s ease;
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .floor-power-btn:hover {
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
+      }
+      .floor-power-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.9);
       }
       .floor-power-btn.lit {
-        background: #f59e0b;
-        border-color: #f59e0b;
+        background: var(--m3-amber);
+        border-color: var(--m3-amber);
         color: #ffffff;
       }
       .tile-hairline {
@@ -8464,12 +8601,12 @@ class PassableLightingCard extends LitElement {
         right: 0;
         bottom: 0;
         height: 2.5px;
-        background: rgba(148, 163, 184, 0.15);
+        background: color-mix(in srgb, var(--m3-on-surface-variant) 15%, transparent);
       }
       .tile-hairline-fill {
         height: 100%;
-        background: #f59e0b;
-        transition: width 0.25s ease;
+        background: var(--m3-amber);
+        transition: width var(--m3-effects-default);
       }
 
       /* RINGS LAYOUT */
@@ -8482,20 +8619,23 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         align-items: center;
         gap: 2px;
-        padding: 5px 2px;
-        border-radius: 11px;
+        padding: 6px 3px;
+        border-radius: var(--m3-radius-md);
         background: transparent;
         border: 1px solid transparent;
         font-family: inherit;
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
       }
       .ring-tile-btn:hover {
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
+        background: var(--m3-surface);
+      }
+      .ring-tile-btn:active {
+        transform: scale(0.96);
       }
       .ring-tile-btn.selected {
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
-        border-color: var(--primary-color, #03a9f4);
+        background: var(--m3-surface-high);
+        border-color: var(--m3-primary);
       }
       .ring-wrap {
         position: relative;
@@ -8515,33 +8655,33 @@ class PassableLightingCard extends LitElement {
         font-size: 12px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .ring-val.lit {
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .ring-name {
         font-size: 12px;
         font-weight: 700;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         max-width: 100%;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .ring-name.lit {
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .ring-count {
         font-size: 12px;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         display: flex;
         align-items: center;
         gap: 3px;
       }
       .ring-count.lit {
-        color: #f59e0b;
+        color: var(--m3-amber);
         font-weight: 600;
       }
 
@@ -8577,14 +8717,14 @@ class PassableLightingCard extends LitElement {
       .row-title {
         font-size: 15px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .row-sub {
         display: flex;
         align-items: center;
         gap: 4px;
         font-size: 12.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .row-right {
         display: flex;
@@ -8596,10 +8736,10 @@ class PassableLightingCard extends LitElement {
         font-size: 18px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .row-pct.lit {
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
 
       /* INLINE DRAWER (mirrors .hvac-sensor-tray-grid) */
@@ -8608,12 +8748,12 @@ class PassableLightingCard extends LitElement {
         to { opacity: 1; transform: translateY(0); }
       }
       .light-drawer {
-        border-top: 1px dashed var(--divider-color, rgba(128, 128, 128, 0.25));
+        border-top: 1px dashed var(--m3-outline-variant);
         padding-top: 8px;
         display: flex;
         flex-direction: column;
         gap: 6px;
-        animation: slideDown 0.18s ease-out forwards;
+        animation: slideDown var(--m3-effects-default) forwards;
       }
       .drawer-header {
         display: flex;
@@ -8631,23 +8771,29 @@ class PassableLightingCard extends LitElement {
       .drawer-title {
         font-size: 13px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .drawer-filter-btn {
-        padding: 2px 7px;
-        border-radius: 6px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
+        padding: 4px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
         background: transparent;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .drawer-filter-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .drawer-filter-btn.active {
-        border-color: rgba(245, 158, 11, 0.45);
-        background: rgba(245, 158, 11, 0.15);
-        color: #f59e0b;
+        border-color: color-mix(in srgb, var(--m3-amber) 45%, transparent);
+        background: color-mix(in srgb, var(--m3-amber) 16%, transparent);
+        color: var(--m3-amber);
       }
       .drawer-actions {
         display: flex;
@@ -8655,41 +8801,68 @@ class PassableLightingCard extends LitElement {
         gap: 5px;
       }
       .floor-off-pill-btn {
-        padding: 2px 8px;
-        border-radius: 999px;
-        border: 1px solid rgba(245, 158, 11, 0.40);
-        background: rgba(245, 158, 11, 0.15);
-        color: #f59e0b;
+        padding: 4px 10px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-amber) 40%, transparent);
+        background: color-mix(in srgb, var(--m3-amber) 16%, transparent);
+        color: var(--m3-amber);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .floor-off-pill-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .drawer-manage-btn {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2px 9px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--primary-text-color);
+        padding: 4px 10px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), border-color var(--m3-effects-fast), background var(--m3-effects-fast);
       }
       .drawer-manage-btn:hover {
-        border-color: var(--primary-color, #03a9f4);
+        background: var(--m3-surface-high);
+        border-color: var(--m3-primary);
+      }
+      .drawer-manage-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .drawer-close-btn {
-        background: none;
+        background: transparent;
         border: none;
-        padding: 2px;
-        color: var(--secondary-text-color);
+        width: 34px;
+        height: 34px;
+        border-radius: var(--m3-radius-full);
+        padding: 0;
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
         display: inline-flex;
         align-items: center;
+        justify-content: center;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .drawer-close-btn:hover {
+        background: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .drawer-close-btn:active {
+        background: var(--m3-state-press);
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
       }
       .drawer-list {
         max-height: 220px;
@@ -8703,7 +8876,7 @@ class PassableLightingCard extends LitElement {
         padding: 12px 8px;
         text-align: center;
         font-size: 12.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
 
       /* LEAF LIGHT ROW */
@@ -8711,14 +8884,15 @@ class PassableLightingCard extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        padding: 6px 8px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.06));
+        padding: 7px 9px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast);
       }
       .light-item-row.lit {
-        border-color: rgba(245, 158, 11, 0.36);
-        background: rgba(245, 158, 11, 0.10);
+        border-color: color-mix(in srgb, var(--m3-amber) 38%, transparent);
+        background: color-mix(in srgb, var(--m3-amber) 12%, var(--m3-surface));
       }
       .light-item-main {
         display: flex;
@@ -8735,21 +8909,30 @@ class PassableLightingCard extends LitElement {
         flex: 1;
       }
       .bulb-toggle-btn {
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
+        width: 34px;
+        height: 34px;
+        border-radius: var(--m3-radius-full);
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
-        color: var(--secondary-text-color);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .bulb-toggle-btn:hover {
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
+      }
+      .bulb-toggle-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.9);
       }
       .bulb-toggle-btn.lit {
-        background: #f59e0b;
-        border-color: #f59e0b;
+        background: var(--m3-amber);
+        border-color: var(--m3-amber);
         color: #ffffff;
       }
       .light-item-text {
@@ -8770,7 +8953,7 @@ class PassableLightingCard extends LitElement {
         font-family: inherit;
         font-size: 12.5px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
         text-align: left;
         white-space: nowrap;
@@ -8779,14 +8962,14 @@ class PassableLightingCard extends LitElement {
         max-width: 100%;
       }
       .light-name-btn.lit {
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .light-name-btn:hover {
         text-decoration: underline;
       }
       .light-item-sub {
         font-size: 12px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         opacity: 0.85;
         white-space: nowrap;
         overflow: hidden;
@@ -8804,25 +8987,31 @@ class PassableLightingCard extends LitElement {
         font-size: 12px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .light-pct-label.lit {
-        color: #f59e0b;
+        color: var(--m3-amber);
       }
       .onoff-chip {
-        padding: 2px 9px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
-        color: var(--secondary-text-color);
+        padding: 4px 10px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .onoff-chip:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .onoff-chip.lit {
-        background: #f59e0b;
-        border-color: #f59e0b;
+        background: var(--m3-amber);
+        border-color: var(--m3-amber);
         color: #ffffff;
       }
 
@@ -8835,7 +9024,7 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 8px;
         padding: 8px 2px 2px;
-        border-top: 1px dashed var(--divider-color, rgba(128, 128, 128, 0.22));
+        border-top: 1px dashed var(--m3-outline-variant);
         width: 100%;
         box-sizing: border-box;
       }
@@ -8849,7 +9038,7 @@ class PassableLightingCard extends LitElement {
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .scenes-chip-row {
         display: flex;
@@ -8862,8 +9051,8 @@ class PassableLightingCard extends LitElement {
         flex-wrap: wrap;
         gap: 5px;
         padding: 6px 10px 8px;
-        border-bottom: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
-        background: rgba(139, 92, 246, 0.05);
+        border-bottom: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: color-mix(in srgb, var(--m3-tertiary) 6%, transparent);
       }
       .scenes-strip-icon {
         font-size: 0.78rem;
@@ -8875,33 +9064,35 @@ class PassableLightingCard extends LitElement {
         font-family: inherit;
         font-size: 0.72rem;
         font-weight: 600;
-        padding: 4px 9px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.26));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--primary-text-color);
+        padding: 5px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
         white-space: nowrap;
       }
       .scene-chip:hover {
-        border-color: rgba(139, 92, 246, 0.55);
-        background: rgba(139, 92, 246, 0.14);
+        border-color: color-mix(in srgb, var(--m3-tertiary) 55%, transparent);
+        background: color-mix(in srgb, var(--m3-tertiary) 14%, transparent);
       }
       .scene-chip:active {
-        transform: scale(0.96);
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .scene-chip.active {
-        background: rgba(245, 158, 11, 0.18);
-        border-color: rgba(245, 158, 11, 0.65);
-        color: #f59e0b;
+        background: color-mix(in srgb, var(--m3-amber) 18%, transparent);
+        border-color: color-mix(in srgb, var(--m3-amber) 65%, transparent);
+        color: var(--m3-amber);
         font-weight: 700;
       }
 
       /* FOOTER STRIP */
       .engine-footer-strip {
         padding-top: 6px;
-        border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -8917,43 +9108,52 @@ class PassableLightingCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2px 9px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--secondary-text-color);
+        padding: 4px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .footer-chip:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .footer-chip.sky {
-        background: rgba(14, 165, 233, 0.15);
-        border-color: rgba(14, 165, 233, 0.35);
-        color: #0284c7;
+        background: color-mix(in srgb, var(--m3-info) 15%, transparent);
+        border-color: color-mix(in srgb, var(--m3-info) 35%, transparent);
+        color: var(--m3-info);
       }
       .footer-chip.amber {
-        background: rgba(245, 158, 11, 0.15);
-        border-color: rgba(245, 158, 11, 0.38);
-        color: #d97706;
+        background: color-mix(in srgb, var(--m3-warn) 15%, transparent);
+        border-color: color-mix(in srgb, var(--m3-warn) 38%, transparent);
+        color: var(--m3-warn);
       }
       .footer-chip.amber-strong {
-        background: rgba(245, 158, 11, 0.22);
-        border-color: rgba(245, 158, 11, 0.50);
-        color: #f59e0b;
+        background: color-mix(in srgb, var(--m3-amber) 20%, transparent);
+        border-color: color-mix(in srgb, var(--m3-amber) 48%, transparent);
+        color: var(--m3-amber);
         font-weight: 700;
       }
       .footer-command-link {
         background: none;
         border: none;
-        padding: 0;
+        padding: 4px 6px;
+        border-radius: var(--m3-radius-sm);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
-        color: var(--primary-color, #03a9f4);
+        color: var(--m3-primary);
         cursor: pointer;
+        transition: background var(--m3-effects-fast);
       }
       .footer-command-link:hover {
+        background: var(--m3-state-hover);
         text-decoration: underline;
       }
 
@@ -8963,14 +9163,14 @@ class PassableLightingCard extends LitElement {
         bottom: 18px;
         right: 18px;
         z-index: 10001;
-        padding: 7px 12px;
-        border-radius: 10px;
-        background: var(--ha-card-background, #1c1c1e);
-        border: 1px solid var(--primary-color, #03a9f4);
-        color: var(--primary-text-color);
+        padding: 8px 14px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-highest);
+        border: 1px solid var(--m3-primary);
+        color: var(--m3-on-surface);
         font-size: 12.5px;
         font-weight: 600;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        box-shadow: var(--md-sys-elevation-level3, 0 8px 24px rgba(0, 0, 0, 0.35));
         pointer-events: none;
       }
 
@@ -8997,9 +9197,9 @@ class PassableLightingCard extends LitElement {
       .popup-overlay {
         position: fixed;
         inset: 0;
-        background-color: var(--mdc-dialog-scrim-color, var(--dialog-backdrop-background, rgba(0, 0, 0, 0.35)));
-        backdrop-filter: var(--dialog-backdrop-filter, none);
-        -webkit-backdrop-filter: var(--dialog-backdrop-filter, none);
+        background-color: var(--mdc-dialog-scrim-color, var(--dialog-backdrop-background, rgba(0, 0, 0, 0.32)));
+        backdrop-filter: var(--ha-dialog-scrim-backdrop-filter, var(--dialog-backdrop-filter, none));
+        -webkit-backdrop-filter: var(--ha-dialog-scrim-backdrop-filter, var(--dialog-backdrop-filter, none));
         display: flex;
         justify-content: center;
         align-items: center;
@@ -9007,32 +9207,34 @@ class PassableLightingCard extends LitElement {
         box-sizing: border-box;
         overscroll-behavior: contain;
         z-index: 9999;
-        animation: ha-popup-backdrop-fade-in 240ms cubic-bezier(0.2, 0, 0, 1) forwards;
+        animation: ha-popup-backdrop-fade-in var(--m3-effects-default) forwards;
+        will-change: opacity;
       }
       .popup-overlay.closing {
-        animation: ha-popup-backdrop-fade-out 180ms cubic-bezier(0.2, 0, 0, 1) forwards;
+        animation: ha-popup-backdrop-fade-out var(--m3-effects-fast) forwards;
       }
       .popup-content {
-        background-color: var(--ha-card-background, var(--card-background-color, #fff));
+        background-color: var(--ha-dialog-surface-background, var(--m3-surface-high));
         padding: 16px 18px 20px;
-        border-radius: var(--ha-dialog-border-radius, var(--ha-card-border-radius, 24px));
+        border-radius: var(--ha-dialog-border-radius, var(--m3-radius-card));
         width: 100%;
         max-width: 520px;
         max-height: 90vh;
         overflow: hidden;
         overscroll-behavior: contain;
         touch-action: pan-y;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         display: flex;
         flex-direction: column;
         gap: 10px;
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
-        border: 1px solid var(--divider-color, rgba(255, 255, 255, 0.1));
+        box-shadow: var(--md-sys-elevation-level3, 0 16px 40px rgba(0, 0, 0, 0.35));
+        border: none;
         box-sizing: border-box;
-        animation: ha-popup-dialog-in 240ms cubic-bezier(0.2, 0, 0, 1) forwards;
+        animation: ha-popup-dialog-in var(--m3-spatial-default) forwards;
+        will-change: transform, opacity;
       }
       .popup-content.closing {
-        animation: ha-popup-dialog-out 180ms cubic-bezier(0.2, 0, 0, 1) forwards;
+        animation: ha-popup-dialog-out var(--m3-effects-fast) forwards;
       }
       .drag-handle {
         display: none;
@@ -9043,7 +9245,8 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         gap: 10px;
         padding-bottom: 10px;
-        border-bottom: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        border-bottom: 1px solid var(--m3-outline-variant);
+        flex-shrink: 0;
       }
       .popup-header-left {
         display: flex;
@@ -9053,13 +9256,15 @@ class PassableLightingCard extends LitElement {
       }
       .popup-header h3 {
         margin: 0;
-        font-size: 16px;
-        font-weight: 700;
-        color: var(--primary-text-color);
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-title-large-size, 1.15rem);
+        font-weight: var(--md-sys-typescale-emphasized-title-large-weight, 600);
+        line-height: var(--md-sys-typescale-title-large-line-height, 1.3);
+        color: var(--ha-dialog-header-title-color, var(--m3-on-surface));
       }
       .popup-header-sub {
         font-size: 12px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
       }
       .popup-header-actions {
@@ -9069,26 +9274,39 @@ class PassableLightingCard extends LitElement {
         flex-shrink: 0;
       }
       .close-button {
-        background: none;
+        background: transparent;
         border: none;
-        padding: 4px;
+        width: 40px;
+        height: 40px;
+        padding: 0;
         cursor: pointer;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface-variant);
         display: flex;
         align-items: center;
         justify-content: center;
-        border-radius: 50%;
+        border-radius: var(--m3-radius-full);
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
       }
       .close-button:hover {
-        background-color: rgba(128, 128, 128, 0.15);
+        background-color: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .close-button:active {
+        background-color: var(--m3-state-press);
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
+      }
+      .close-button ha-icon {
+        --mdc-icon-size: 20px;
       }
 
       .popup-tabs {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
+        background: var(--m3-surface);
         padding: 4px;
-        border-radius: 14px;
+        border-radius: var(--m3-radius-lg);
         gap: 4px;
         box-sizing: border-box;
       }
@@ -9099,25 +9317,29 @@ class PassableLightingCard extends LitElement {
         align-items: center;
         justify-content: center;
         gap: 3px;
-        padding: 7px 4px;
-        border-radius: 10px;
+        padding: 8px 4px;
+        border-radius: var(--m3-radius-md);
         background: transparent;
         border: none;
         font-family: inherit;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-default), color var(--m3-effects-fast);
+      }
+      .popup-tab:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.96);
       }
       .popup-tab ha-icon {
         --mdc-icon-size: 16px;
       }
       .popup-tab.active-tab {
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         font-weight: 700;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+        box-shadow: 0 2px 8px color-mix(in srgb, var(--m3-primary) 28%, transparent);
       }
 
       .modal-filter-pills {
@@ -9126,20 +9348,26 @@ class PassableLightingCard extends LitElement {
         gap: 5px;
       }
       .modal-filter-pill {
-        padding: 4px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--secondary-text-color);
+        padding: 5px 11px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .modal-filter-pill:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .modal-filter-pill.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: var(--m3-primary);
+        color: var(--m3-on-primary);
       }
       .modal-filter-pill.dimmer-toggle {
         display: inline-flex;
@@ -9148,9 +9376,9 @@ class PassableLightingCard extends LitElement {
         margin-left: auto;
       }
       .modal-filter-pill.active-amber {
-        background: rgba(245, 158, 11, 0.16);
-        border-color: rgba(245, 158, 11, 0.65);
-        color: #f59e0b;
+        background: color-mix(in srgb, var(--m3-amber) 16%, transparent);
+        border-color: color-mix(in srgb, var(--m3-amber) 65%, transparent);
+        color: var(--m3-amber);
       }
 
       .modal-scope-dimmer-card {
@@ -9158,9 +9386,9 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 8px;
         padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        background: rgba(245, 158, 11, 0.08);
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-amber) 35%, transparent);
+        background: color-mix(in srgb, var(--m3-amber) 10%, var(--m3-surface));
         margin-bottom: 10px;
       }
       .modal-scope-dimmer-header {
@@ -9172,12 +9400,12 @@ class PassableLightingCard extends LitElement {
       .modal-scope-dimmer-title {
         font-size: 0.78rem;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .modal-scope-dimmer-sub {
         font-size: 0.72rem;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
 
       .modal-scroll-area {
@@ -9195,13 +9423,13 @@ class PassableLightingCard extends LitElement {
         padding: 28px 12px;
         text-align: center;
         font-size: 13px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
 
       .passable-section-card {
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
-        border-radius: 16px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-lg);
         padding: 11px 12px;
         display: flex;
         flex-direction: column;
@@ -9217,7 +9445,7 @@ class PassableLightingCard extends LitElement {
         font-weight: 800;
         letter-spacing: 0.04em;
         text-transform: uppercase;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
 
       .room-card-header {
@@ -9236,12 +9464,12 @@ class PassableLightingCard extends LitElement {
       .room-card-title {
         font-size: 13.5px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .room-lux-readout {
         font-size: 12px;
         font-variant-numeric: tabular-nums;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .room-card-controls {
         display: flex;
@@ -9250,25 +9478,31 @@ class PassableLightingCard extends LitElement {
         gap: 5px;
       }
       .room-pill-toggle {
-        padding: 2px 9px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.24));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--secondary-text-color);
+        padding: 4px 10px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .room-pill-toggle:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .room-pill-toggle.green {
-        border-color: rgba(34, 197, 94, 0.40);
-        background: rgba(34, 197, 94, 0.15);
-        color: #16a34a;
+        border-color: color-mix(in srgb, var(--m3-good) 40%, transparent);
+        background: color-mix(in srgb, var(--m3-good) 15%, transparent);
+        color: var(--m3-good);
       }
       .room-pill-toggle.sky {
-        border-color: rgba(14, 165, 233, 0.40);
-        background: rgba(14, 165, 233, 0.15);
-        color: #0284c7;
+        border-color: color-mix(in srgb, var(--m3-info) 40%, transparent);
+        background: color-mix(in srgb, var(--m3-info) 15%, transparent);
+        color: var(--m3-info);
       }
       .room-lights-list {
         display: flex;
@@ -9287,33 +9521,37 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 2px;
         padding: 8px 9px;
-        border-radius: 12px;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         text-align: left;
         font-family: inherit;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
       }
       .light-kpi-card.clickable {
         cursor: pointer;
       }
+      .light-kpi-card.clickable:active {
+        transform: scale(0.97);
+      }
       .light-kpi-card.warn {
-        border-color: rgba(245, 158, 11, 0.45);
-        background: rgba(245, 158, 11, 0.10);
+        border-color: color-mix(in srgb, var(--m3-warn) 45%, transparent);
+        background: color-mix(in srgb, var(--m3-warn) 12%, var(--m3-surface));
       }
       .kpi-label {
         font-size: 12px;
         font-weight: 700;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .kpi-val {
         font-size: 16px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
-      .kpi-val.green { color: #16a34a; }
-      .kpi-val.amber { color: #f59e0b; }
-      .kpi-val.sky { color: #0284c7; }
+      .kpi-val.green { color: var(--m3-good); }
+      .kpi-val.amber { color: var(--m3-amber); }
+      .kpi-val.sky { color: var(--m3-info); }
 
       .engine-accordions-list {
         display: flex;
@@ -9321,13 +9559,14 @@ class PassableLightingCard extends LitElement {
         gap: 7px;
       }
       .passable-accordion-card {
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
-        border-radius: 14px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-md);
         overflow: hidden;
+        transition: border-color var(--m3-effects-fast);
       }
       .passable-accordion-card.expanded {
-        border-color: rgba(var(--rgb-primary-color, 3, 169, 244), 0.42);
+        border-color: color-mix(in srgb, var(--m3-primary) 45%, transparent);
       }
       .passable-accordion-header {
         display: flex;
@@ -9348,14 +9587,14 @@ class PassableLightingCard extends LitElement {
       .accordion-main-text {
         font-size: 13px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .accordion-mode-sub {
         font-size: 12px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .accordion-room-controls {
         display: flex;
@@ -9366,33 +9605,49 @@ class PassableLightingCard extends LitElement {
       .step-controller-pill {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.14));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        border-radius: 999px;
-        padding: 2px 7px;
+        gap: 4px;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        border-radius: var(--m3-radius-full);
+        padding: 2px 6px;
+        min-height: 32px;
       }
       .pill-btn {
         background: none;
         border: none;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-family: inherit;
-        font-size: 14px;
+        font-size: 15px;
         font-weight: 700;
         cursor: pointer;
-        padding: 0 4px;
+        min-width: 28px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .pill-btn:hover {
+        background: var(--m3-state-hover);
+      }
+      .pill-btn:active {
+        background: var(--m3-state-press);
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.9);
       }
       .pill-value {
         font-size: 12px;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
 
       .passable-accordion-body {
         padding: 10px 11px 12px;
-        border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.04));
+        border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-low);
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -9404,7 +9659,7 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         gap: 6px;
         font-size: 12px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .detail-badges {
         display: flex;
@@ -9412,9 +9667,9 @@ class PassableLightingCard extends LitElement {
         gap: 4px;
       }
       .yield-chart-box {
-        border-radius: 12px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
         padding: 10px 12px;
         display: flex;
         flex-direction: column;
@@ -9433,7 +9688,7 @@ class PassableLightingCard extends LitElement {
         gap: 6px;
         font-size: 0.78rem;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .yield-chart-legend {
         display: inline-flex;
@@ -9441,7 +9696,7 @@ class PassableLightingCard extends LitElement {
         gap: 10px;
         font-size: 0.7rem;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .yield-legend-item {
         display: inline-flex;
@@ -9451,14 +9706,14 @@ class PassableLightingCard extends LitElement {
       .yield-legend-dot {
         width: 7px;
         height: 7px;
-        border-radius: 999px;
-        background: #f59e0b;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-amber);
         display: inline-block;
       }
       .yield-legend-dash {
         width: 12px;
         height: 0;
-        border-top: 2px dashed rgba(245, 158, 11, 0.7);
+        border-top: 2px dashed color-mix(in srgb, var(--m3-amber) 70%, transparent);
         display: inline-block;
       }
       .yield-svg {
@@ -9477,15 +9732,15 @@ class PassableLightingCard extends LitElement {
         font-size: 0.68rem;
         font-weight: 600;
         padding: 2px 7px;
-        border-radius: 999px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.12));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
-        color: var(--secondary-text-color);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
       }
       .yield-fallback-note {
         font-size: 0.72rem;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         text-align: center;
         margin-top: 2px;
       }
@@ -9497,15 +9752,21 @@ class PassableLightingCard extends LitElement {
         gap: 8px;
       }
       .primary-action-btn {
-        padding: 5px 12px;
-        border-radius: 8px;
+        padding: 7px 14px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-full);
         border: none;
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), opacity var(--m3-effects-fast);
+      }
+      .primary-action-btn:active:not(:disabled) {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .primary-action-btn:disabled {
         opacity: 0.6;
@@ -9517,27 +9778,34 @@ class PassableLightingCard extends LitElement {
         gap: 6px;
       }
       .compact-select {
-        padding: 4px 8px;
-        border-radius: 8px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
-        color: var(--primary-text-color);
+        padding: 5px 10px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
       }
       .danger-action-btn {
-        padding: 5px 10px;
-        border-radius: 8px;
-        border: 1px solid rgba(239, 68, 68, 0.40);
-        background: rgba(239, 68, 68, 0.12);
-        color: #ef4444;
+        padding: 6px 12px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-danger) 40%, transparent);
+        background: color-mix(in srgb, var(--m3-danger) 14%, transparent);
+        color: var(--m3-danger);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .danger-action-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .danger-action-btn.confirming {
-        background: #ef4444;
+        background: var(--m3-danger);
         color: #ffffff;
       }
 
@@ -9551,36 +9819,40 @@ class PassableLightingCard extends LitElement {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .subsystem-toggle-tile {
-        padding: 8px 10px;
-        border-radius: 12px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+        padding: 9px 10px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
         text-align: left;
         font-family: inherit;
         cursor: pointer;
         display: flex;
         flex-direction: column;
         gap: 2px;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .subsystem-toggle-tile:active {
+        transform: scale(0.97);
       }
       .subsys-title {
         font-size: 12px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .subsys-state {
         font-size: 12.5px;
         font-weight: 800;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
-      .subsystem-toggle-tile.sky { border-color: rgba(14, 165, 233, 0.42); background: rgba(14, 165, 233, 0.12); }
-      .subsystem-toggle-tile.sky .subsys-state { color: #0284c7; }
-      .subsystem-toggle-tile.amber { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
-      .subsystem-toggle-tile.amber .subsys-state { color: #f59e0b; }
-      .subsystem-toggle-tile.green { border-color: rgba(34, 197, 94, 0.42); background: rgba(34, 197, 94, 0.12); }
-      .subsystem-toggle-tile.green .subsys-state { color: #16a34a; }
+      .subsystem-toggle-tile.sky { border-color: color-mix(in srgb, var(--m3-info) 42%, transparent); background: color-mix(in srgb, var(--m3-info) 14%, var(--m3-surface)); }
+      .subsystem-toggle-tile.sky .subsys-state { color: var(--m3-info); }
+      .subsystem-toggle-tile.amber { border-color: color-mix(in srgb, var(--m3-amber) 45%, transparent); background: color-mix(in srgb, var(--m3-amber) 14%, var(--m3-surface)); }
+      .subsystem-toggle-tile.amber .subsys-state { color: var(--m3-amber); }
+      .subsystem-toggle-tile.green { border-color: color-mix(in srgb, var(--m3-good) 42%, transparent); background: color-mix(in srgb, var(--m3-good) 14%, var(--m3-surface)); }
+      .subsystem-toggle-tile.green .subsys-state { color: var(--m3-good); }
 
       .holiday-hero-card {
-        border-radius: 14px;
+        border-radius: var(--m3-radius-md);
         padding: 12px;
         display: flex;
         align-items: center;
@@ -9591,8 +9863,9 @@ class PassableLightingCard extends LitElement {
       .holiday-hero-phrase { font-size: 15px; font-weight: 800; }
       .holiday-hero-meta { font-size: 12px; opacity: 0.9; }
       .holiday-hero-btn {
-        padding: 5px 12px;
-        border-radius: 999px;
+        padding: 6px 14px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-full);
         border: 1px solid rgba(255, 255, 255, 0.5);
         background: rgba(255, 255, 255, 0.18);
         color: #ffffff;
@@ -9601,6 +9874,11 @@ class PassableLightingCard extends LitElement {
         font-weight: 700;
         cursor: pointer;
         flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .holiday-hero-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
 
       .holiday-catalog-list {
@@ -9613,13 +9891,13 @@ class PassableLightingCard extends LitElement {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 7px 10px;
-        border-radius: 12px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
       }
       .holiday-catalog-row.active {
-        border-color: var(--primary-color, #03a9f4);
+        border-color: var(--m3-primary);
       }
       .holiday-cat-left {
         display: flex;
@@ -9631,35 +9909,41 @@ class PassableLightingCard extends LitElement {
       .holiday-swatch {
         width: 12px;
         height: 12px;
-        border-radius: 50%;
+        border-radius: var(--m3-radius-full);
         flex-shrink: 0;
       }
       .holiday-cat-text { min-width: 0; flex: 1; }
-      .holiday-cat-name { font-size: 12.5px; font-weight: 700; color: var(--primary-text-color); }
-      .holiday-cat-dates { font-weight: 500; color: var(--secondary-text-color); }
+      .holiday-cat-name { font-size: 12.5px; font-weight: 700; color: var(--m3-on-surface); }
+      .holiday-cat-dates { font-weight: 500; color: var(--m3-on-surface-variant); }
       .holiday-cat-sub {
         font-size: 12px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .holiday-cat-actions { display: flex; gap: 5px; flex-shrink: 0; }
       .catalog-btn {
-        padding: 4px 8px;
-        border-radius: 8px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--primary-text-color);
+        padding: 5px 10px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .catalog-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .catalog-btn.primary {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: var(--m3-primary);
+        color: var(--m3-on-primary);
       }
 
       .away-hero-card {
@@ -9668,31 +9952,37 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         gap: 10px;
         padding: 10px 12px;
-        border-radius: 14px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
       }
       .away-hero-card.active {
-        border-color: rgba(245, 158, 11, 0.45);
-        background: rgba(245, 158, 11, 0.12);
+        border-color: color-mix(in srgb, var(--m3-amber) 45%, transparent);
+        background: color-mix(in srgb, var(--m3-amber) 14%, var(--m3-surface));
       }
       .away-hero-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-      .away-hero-title { font-size: 13.5px; font-weight: 700; text-transform: capitalize; }
-      .away-hero-sub { font-size: 12px; color: var(--secondary-text-color); }
+      .away-hero-title { font-size: 13.5px; font-weight: 700; text-transform: capitalize; color: var(--m3-on-surface); }
+      .away-hero-sub { font-size: 12px; color: var(--m3-on-surface-variant); }
       .away-toggle-btn {
-        padding: 6px 12px;
-        border-radius: 999px;
+        padding: 7px 14px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-full);
         border: none;
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
         flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .away-toggle-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .away-toggle-btn.active {
-        background: #f59e0b;
+        background: var(--m3-amber);
         color: #ffffff;
       }
       .away-meta-chips {
@@ -9709,32 +9999,37 @@ class PassableLightingCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 5px 8px;
-        border-radius: 8px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--secondary-text-color);
+        padding: 6px 9px;
+        min-height: 32px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         cursor: pointer;
         text-align: left;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .away-light-chip:active {
+        transform: scale(0.97);
       }
       .away-light-chip.lit {
-        border-color: rgba(245, 158, 11, 0.42);
-        background: rgba(245, 158, 11, 0.14);
-        color: var(--primary-text-color);
+        border-color: color-mix(in srgb, var(--m3-amber) 42%, transparent);
+        background: color-mix(in srgb, var(--m3-amber) 14%, transparent);
+        color: var(--m3-on-surface);
         font-weight: 600;
       }
       .away-light-dot {
         width: 7px;
         height: 7px;
-        border-radius: 50%;
-        background: var(--disabled-text-color, #888);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-on-surface-variant);
         opacity: 0.45;
         flex-shrink: 0;
       }
       .away-light-dot.lit {
-        background: #f59e0b;
+        background: var(--m3-amber);
         opacity: 1;
       }
       .away-light-name {
@@ -9764,7 +10059,7 @@ class PassableLightingCard extends LitElement {
       }
       .kpi-sub {
         font-size: 11px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -9773,29 +10068,34 @@ class PassableLightingCard extends LitElement {
         display: inline-flex;
         align-items: center;
         padding: 2px;
-        border-radius: 999px;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.14));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.20));
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
         gap: 2px;
         flex-shrink: 0;
       }
       .stats-seg-btn {
         border: none;
         background: transparent;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
+        padding: 5px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
         cursor: pointer;
-        transition: all 0.15s ease;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
         white-space: nowrap;
       }
+      .stats-seg-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
+      }
       .stats-seg-btn.active {
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
+        box-shadow: 0 1px 4px color-mix(in srgb, var(--m3-primary) 28%, transparent);
       }
       .icon-circle-btn.spinning ha-icon {
         animation: statsSpin 0.9s linear infinite;
@@ -9814,16 +10114,16 @@ class PassableLightingCard extends LitElement {
         padding: 36px 16px;
         text-align: center;
         font-size: 13px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .stats-warn-banner {
         padding: 7px 11px;
-        border-radius: 10px;
+        border-radius: var(--m3-radius-md);
         font-size: 12px;
         font-weight: 600;
-        background: rgba(245, 158, 11, 0.12);
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        color: #f59e0b;
+        background: color-mix(in srgb, var(--m3-warn) 14%, transparent);
+        border: 1px solid color-mix(in srgb, var(--m3-warn) 38%, transparent);
+        color: var(--m3-warn);
       }
       .stats-room-pills {
         display: flex;
@@ -9837,23 +10137,28 @@ class PassableLightingCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        padding: 5px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.10));
-        color: var(--primary-text-color);
+        padding: 5px 11px;
+        min-height: 32px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
         flex-shrink: 0;
-        transition: all 0.15s ease;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .stats-room-pill:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .stats-room-pill.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: var(--m3-primary);
+        color: var(--m3-on-primary);
       }
       .stats-room-pill-meta {
         font-size: 11px;
@@ -9876,32 +10181,38 @@ class PassableLightingCard extends LitElement {
       .stats-chart-title {
         font-size: 13.5px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .stats-chart-submeta {
         font-size: 11.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
       }
       .stats-mode-chip {
         display: inline-flex;
         align-items: center;
         padding: 2px 8px;
-        border-radius: 999px;
+        border-radius: var(--m3-radius-full);
         border: 1px solid transparent;
         font-size: 11px;
         font-weight: 700;
       }
       .stats-tune-btn {
-        border: 1px solid rgba(var(--rgb-primary-color, 59, 130, 246), 0.38);
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.12);
-        color: var(--primary-color, #3b82f6);
-        border-radius: 999px;
-        padding: 3px 10px;
+        border: 1px solid color-mix(in srgb, var(--m3-primary) 38%, transparent);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
+        border-radius: var(--m3-radius-full);
+        padding: 4px 11px;
+        min-height: 28px;
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .stats-tune-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .stats-scrub-bar {
         display: flex;
@@ -9909,34 +10220,34 @@ class PassableLightingCard extends LitElement {
         align-items: center;
         gap: 8px;
         min-height: 22px;
-        padding: 4px 8px;
-        border-radius: 8px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
+        padding: 5px 9px;
+        border-radius: var(--m3-radius-sm);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         font-size: 11.5px;
         font-variant-numeric: tabular-nums;
       }
       .stats-scrub-time {
         font-weight: 800;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .stats-scrub-item {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .stats-scrub-item strong {
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .stats-scrub-hint {
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-size: 11.5px;
       }
       .stats-scrub-summary {
         margin-left: auto;
         font-weight: 600;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-size: 11.5px;
       }
       .stats-svg {
@@ -9957,7 +10268,7 @@ class PassableLightingCard extends LitElement {
         gap: 10px;
         font-size: 11px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .stats-legend-item {
         display: inline-flex;
@@ -9967,7 +10278,7 @@ class PassableLightingCard extends LitElement {
       .stats-legend-dot {
         width: 7px;
         height: 7px;
-        border-radius: 999px;
+        border-radius: var(--m3-radius-full);
         display: inline-block;
         flex-shrink: 0;
       }
@@ -9994,7 +10305,7 @@ class PassableLightingCard extends LitElement {
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         opacity: 0.8;
       }
       .stats-legend-swatch {
@@ -10005,7 +10316,7 @@ class PassableLightingCard extends LitElement {
         flex-shrink: 0;
       }
       .stats-legend-swatch.vacant {
-        border: 1px solid rgba(148, 163, 184, 0.45);
+        border: 1px solid var(--m3-outline-variant);
       }
       .stats-legend-dur {
         font-size: 10.5px;
@@ -10017,14 +10328,14 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 5px;
         padding-top: 4px;
-        border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
+        border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
       }
       .stats-fixtures-label {
         font-size: 10.5px;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .stats-fixtures-chips {
         display: flex;
@@ -10036,11 +10347,11 @@ class PassableLightingCard extends LitElement {
         align-items: center;
         gap: 5px;
         padding: 3px 8px;
-        border-radius: 999px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         font-size: 11px;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .stats-fixture-name {
         font-weight: 600;
@@ -10050,12 +10361,12 @@ class PassableLightingCard extends LitElement {
         font-weight: 700;
         text-transform: uppercase;
         padding: 0 5px;
-        border-radius: 999px;
-        background: rgba(148, 163, 184, 0.16);
-        color: var(--secondary-text-color);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface-variant);
       }
       .stats-fixture-hrs {
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
         font-weight: 600;
       }
@@ -10066,10 +10377,10 @@ class PassableLightingCard extends LitElement {
         padding-top: 2px;
       }
       .stats-mini-metric {
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
-        border-radius: 9px;
-        padding: 5px 7px;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-sm);
+        padding: 6px 8px;
         display: flex;
         flex-direction: column;
         gap: 1px;
@@ -10077,12 +10388,12 @@ class PassableLightingCard extends LitElement {
       .mini-label {
         font-size: 10.5px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .mini-val {
         font-size: 12px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-variant-numeric: tabular-nums;
       }
       .stats-compare-toolbar {
@@ -10100,11 +10411,11 @@ class PassableLightingCard extends LitElement {
       .stats-compare-chip {
         display: inline-flex;
         align-items: center;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.10));
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
+        background: var(--m3-surface-high);
         overflow: hidden;
-        transition: opacity 0.15s ease;
+        transition: opacity var(--m3-effects-fast);
       }
       .stats-compare-chip.hidden-series {
         opacity: 0.48;
@@ -10115,35 +10426,35 @@ class PassableLightingCard extends LitElement {
         gap: 5px;
         border: none;
         background: transparent;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 600;
-        padding: 4px 7px 4px 9px;
+        padding: 5px 7px 5px 10px;
         cursor: pointer;
       }
       .stats-compare-val {
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
         font-size: 11px;
       }
       .stats-compare-jump {
         border: none;
-        border-left: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+        border-left: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
         background: transparent;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
-        padding: 4px 8px 4px 6px;
+        padding: 5px 9px 5px 7px;
         cursor: pointer;
       }
       .stats-compare-jump:hover {
-        color: var(--primary-color, #3b82f6);
+        color: var(--m3-primary);
       }
       .stats-muted-note {
         font-size: 11.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         text-align: center;
         padding-top: 2px;
       }
@@ -10157,17 +10468,20 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 5px;
         width: 100%;
-        padding: 7px 9px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
         text-align: left;
         font-family: inherit;
         cursor: pointer;
-        transition: border-color 0.15s ease;
+        transition: border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
       }
       .stats-usage-row:hover {
-        border-color: rgba(var(--rgb-primary-color, 59, 130, 246), 0.45);
+        border-color: color-mix(in srgb, var(--m3-primary) 45%, transparent);
+      }
+      .stats-usage-row:active {
+        transform: scale(0.99);
       }
       .stats-usage-row-top {
         display: flex;
@@ -10185,19 +10499,19 @@ class PassableLightingCard extends LitElement {
       .stats-usage-name {
         font-size: 12.5px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .stats-usage-lit {
         font-size: 11.5px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
       }
       .stats-stacked-track {
         width: 100%;
         height: 9px;
-        border-radius: 999px;
-        background: rgba(148, 163, 184, 0.16);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-highest);
         overflow: hidden;
         display: flex;
         gap: 1px;
@@ -10212,35 +10526,46 @@ class PassableLightingCard extends LitElement {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 28px;
-        height: 28px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.1));
-        color: var(--secondary-text-color);
+        width: 34px;
+        height: 34px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
-        transition: all 0.15s ease;
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
       }
       .room-gear-btn:hover {
-        color: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
+        color: var(--m3-primary);
+        border-color: var(--m3-primary);
+      }
+      .room-gear-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.92);
       }
       .secondary-action-btn {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        padding: 7px 12px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
-        color: var(--primary-text-color);
+        padding: 7px 14px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), border-color var(--m3-effects-fast);
       }
       .secondary-action-btn:hover {
-        border-color: var(--primary-color, #3b82f6);
+        border-color: var(--m3-primary);
+      }
+      .secondary-action-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .room-config-topbar {
         display: flex;
@@ -10248,7 +10573,7 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         gap: 10px;
         padding-bottom: 10px;
-        border-bottom: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+        border-bottom: 1px solid var(--m3-outline-variant);
         flex-shrink: 0;
       }
       .room-config-title-wrap {
@@ -10258,23 +10583,24 @@ class PassableLightingCard extends LitElement {
         min-width: 0;
       }
       .room-config-title {
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
         font-size: 14px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
       .room-config-sub {
         font-size: 11px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .room-cfg-error {
         padding: 8px 12px;
-        border-radius: 10px;
-        background: rgba(239, 68, 68, 0.14);
-        border: 1px solid rgba(239, 68, 68, 0.4);
-        color: #ef4444;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-error-container);
+        border: 1px solid color-mix(in srgb, var(--m3-error) 40%, transparent);
+        color: var(--m3-on-error-container);
         font-size: 12px;
         font-weight: 600;
         flex-shrink: 0;
@@ -10290,14 +10616,14 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 11px;
         padding: 12px;
-        border-radius: 14px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.06));
+        border-radius: var(--m3-radius-lg);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
       }
       .room-cfg-card-title {
         font-size: 13px;
         font-weight: 700;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .room-cfg-field {
         display: flex;
@@ -10313,24 +10639,24 @@ class PassableLightingCard extends LitElement {
       .room-cfg-label {
         font-size: 12px;
         font-weight: 600;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .room-cfg-req {
         font-size: 10px;
         font-weight: 700;
-        color: #f59e0b;
+        color: var(--m3-warn);
         text-transform: uppercase;
       }
       .room-cfg-val-badge {
         font-size: 12px;
         font-weight: 700;
-        color: var(--primary-color, #3b82f6);
+        color: var(--m3-primary);
         font-variant-numeric: tabular-nums;
       }
       .room-cfg-help {
         font-size: 11px;
         line-height: 1.35;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .room-cfg-two-col {
         display: grid;
@@ -10341,10 +10667,10 @@ class PassableLightingCard extends LitElement {
         width: 100%;
         box-sizing: border-box;
         padding: 8px 10px;
-        border-radius: 9px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.28));
-        background: var(--card-background-color, #1c1c1e);
-        color: var(--primary-text-color);
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 70%, transparent);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12.5px;
       }
@@ -10352,14 +10678,14 @@ class PassableLightingCard extends LitElement {
         width: 100%;
         height: 36px;
         padding: 2px;
-        border-radius: 9px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.28));
-        background: var(--card-background-color, #1c1c1e);
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 70%, transparent);
+        background: var(--m3-surface-highest);
         cursor: pointer;
       }
       .room-cfg-range {
         width: 100%;
-        accent-color: var(--primary-color, #3b82f6);
+        accent-color: var(--m3-primary);
       }
       .room-cfg-toggle-row {
         display: flex;
@@ -10374,27 +10700,30 @@ class PassableLightingCard extends LitElement {
       }
       .cfg-switch-pill {
         position: relative;
-        width: 42px;
-        height: 24px;
-        border-radius: 999px;
+        width: 44px;
+        height: 26px;
+        border-radius: var(--m3-radius-full);
         border: none;
-        background: rgba(148, 163, 184, 0.35);
+        background: var(--m3-surface-highest);
         cursor: pointer;
         flex-shrink: 0;
-        transition: background 0.18s ease;
+        transition: background var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .cfg-switch-pill:active {
+        transform: scale(0.95);
       }
       .cfg-switch-pill.on {
-        background: var(--primary-color, #3b82f6);
+        background: var(--m3-primary);
       }
       .cfg-switch-knob {
         position: absolute;
         top: 3px;
         left: 3px;
-        width: 18px;
-        height: 18px;
-        border-radius: 50%;
+        width: 20px;
+        height: 20px;
+        border-radius: var(--m3-radius-full);
         background: #ffffff;
-        transition: transform 0.18s ease;
+        transition: transform var(--m3-spatial-fast);
       }
       .cfg-switch-pill.on .cfg-switch-knob {
         transform: translateX(18px);
@@ -10406,27 +10735,32 @@ class PassableLightingCard extends LitElement {
       }
       .segmented-mode-btn {
         padding: 7px 6px;
-        border-radius: 9px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--secondary-text-color);
+        min-height: 34px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 11px;
         font-weight: 600;
         cursor: pointer;
         text-align: center;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .segmented-mode-btn:active {
+        transform: scale(0.96);
       }
       .segmented-mode-btn.active {
-        border-color: var(--primary-color, #3b82f6);
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.16);
-        color: var(--primary-text-color);
+        border-color: var(--m3-primary);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
       }
       .room-cfg-info-banner {
         padding: 8px 10px;
-        border-radius: 9px;
-        background: rgba(56, 189, 248, 0.1);
-        border: 1px solid rgba(56, 189, 248, 0.25);
-        color: var(--secondary-text-color);
+        border-radius: var(--m3-radius-sm);
+        background: color-mix(in srgb, var(--m3-info) 12%, transparent);
+        border: 1px solid color-mix(in srgb, var(--m3-info) 28%, transparent);
+        color: var(--m3-on-surface-variant);
         font-size: 11.5px;
         line-height: 1.35;
       }
@@ -10445,11 +10779,11 @@ class PassableLightingCard extends LitElement {
         align-items: center;
         gap: 5px;
         padding: 4px 8px;
-        border-radius: 999px;
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.14);
-        border: 1px solid rgba(var(--rgb-primary-color, 59, 130, 246), 0.3);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-primary-container);
+        border: 1px solid color-mix(in srgb, var(--m3-primary) 30%, transparent);
         font-size: 11.5px;
-        color: var(--primary-text-color);
+        color: var(--m3-on-primary-container);
         max-width: 100%;
       }
       .entity-chip-name {
@@ -10460,27 +10794,29 @@ class PassableLightingCard extends LitElement {
       }
       .entity-chip-state {
         font-size: 10.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-variant-numeric: tabular-nums;
       }
       .entity-chip-remove {
         border: none;
         background: transparent;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
-        padding: 0 2px;
-        font-size: 11px;
+        padding: 2px 5px;
+        border-radius: var(--m3-radius-full);
+        font-size: 12px;
         font-weight: 700;
       }
       .entity-picker-trigger {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 7px 10px;
-        border-radius: 9px;
-        border: 1px dashed var(--divider-color, rgba(128, 128, 128, 0.35));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.05));
-        color: var(--secondary-text-color);
+        padding: 8px 10px;
+        min-height: 36px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px dashed var(--m3-outline-variant);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 12px;
         cursor: pointer;
@@ -10490,18 +10826,18 @@ class PassableLightingCard extends LitElement {
         flex-direction: column;
         gap: 6px;
         padding: 8px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.28));
-        background: var(--card-background-color, #1c1c1e);
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 70%, transparent);
+        background: var(--m3-surface-highest);
       }
       .entity-picker-search {
         width: 100%;
         box-sizing: border-box;
-        padding: 6px 9px;
-        border-radius: 7px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--primary-text-color);
+        padding: 7px 9px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
       }
@@ -10518,17 +10854,17 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         gap: 8px;
         padding: 6px 8px;
-        border-radius: 7px;
+        border-radius: var(--m3-radius-sm);
         border: none;
         background: transparent;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-family: inherit;
         text-align: left;
         cursor: pointer;
       }
       .entity-picker-option:hover,
       .entity-picker-option.selected {
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.14);
+        background: var(--m3-primary-container);
       }
       .entity-opt-main {
         display: flex;
@@ -10544,21 +10880,21 @@ class PassableLightingCard extends LitElement {
       }
       .entity-opt-id {
         font-size: 10.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .entity-opt-state {
         font-size: 11px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         flex-shrink: 0;
       }
       .entity-picker-empty {
         padding: 10px;
         text-align: center;
         font-size: 11.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .holiday-catalog-header {
         display: flex;
@@ -10568,12 +10904,12 @@ class PassableLightingCard extends LitElement {
         margin: 4px 0 8px;
         font-size: 12px;
         font-weight: 700;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         text-transform: uppercase;
         letter-spacing: 0.04em;
       }
       .holiday-cat-ov-tag {
-        color: var(--primary-color, #3b82f6);
+        color: var(--m3-primary);
         font-weight: 600;
         margin-left: 4px;
       }
@@ -10594,19 +10930,26 @@ class PassableLightingCard extends LitElement {
         margin-bottom: 4px;
       }
       .holiday-mini-chip {
-        padding: 4px 8px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.28));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--primary-text-color);
+        padding: 5px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 65%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 11px;
         font-weight: 500;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .holiday-mini-chip:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .holiday-mini-chip.active {
-        border-color: var(--primary-color, #3b82f6);
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.2);
+        border-color: var(--m3-primary);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
         font-weight: 700;
       }
       .holiday-light-ov-list {
@@ -10615,14 +10958,14 @@ class PassableLightingCard extends LitElement {
         gap: 8px;
       }
       .holiday-light-ov-item {
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
-        background: rgba(128, 128, 128, 0.05);
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
         overflow: hidden;
       }
       .holiday-light-ov-item.customized {
-        border-color: rgba(var(--rgb-primary-color, 59, 130, 246), 0.45);
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.06);
+        border-color: color-mix(in srgb, var(--m3-primary) 45%, transparent);
+        background: color-mix(in srgb, var(--m3-primary) 8%, var(--m3-surface));
       }
       .holiday-light-ov-head {
         display: flex;
@@ -10644,11 +10987,11 @@ class PassableLightingCard extends LitElement {
         gap: 6px;
         font-size: 12.5px;
         font-weight: 600;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
       }
       .holiday-light-ov-id {
         font-size: 10.5px;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -10661,19 +11004,19 @@ class PassableLightingCard extends LitElement {
       }
       .holiday-ov-pill {
         padding: 3px 8px;
-        border-radius: 999px;
+        border-radius: var(--m3-radius-full);
         font-size: 11px;
         font-weight: 600;
-        background: rgba(148, 163, 184, 0.16);
-        color: var(--secondary-text-color);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface-variant);
         max-width: 170px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .holiday-ov-pill.active {
-        background: rgba(var(--rgb-primary-color, 59, 130, 246), 0.2);
-        color: var(--primary-color, #60a5fa);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
       }
       .holiday-cap-tag {
         padding: 1px 6px;
@@ -10681,43 +11024,55 @@ class PassableLightingCard extends LitElement {
         font-size: 9.5px;
         font-weight: 700;
         letter-spacing: 0.03em;
-        background: rgba(168, 85, 247, 0.18);
-        color: #c084fc;
+        background: var(--m3-tertiary-container);
+        color: var(--m3-on-tertiary-container);
       }
       .holiday-cap-tag.wled {
-        background: rgba(16, 185, 129, 0.2);
-        color: #34d399;
+        background: color-mix(in srgb, var(--m3-good) 18%, transparent);
+        color: var(--m3-good);
       }
       .holiday-light-ov-body {
         padding: 10px 11px 12px;
-        border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+        border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         display: flex;
         flex-direction: column;
         gap: 8px;
       }
       .holiday-reset-ov-btn {
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        background: rgba(239, 68, 68, 0.12);
-        color: #f87171;
-        border-radius: 7px;
-        padding: 4px 9px;
+        border: 1px solid color-mix(in srgb, var(--m3-danger) 35%, transparent);
+        background: color-mix(in srgb, var(--m3-danger) 12%, transparent);
+        color: var(--m3-danger);
+        border-radius: var(--m3-radius-full);
+        padding: 5px 10px;
+        min-height: 28px;
         font-size: 11px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .holiday-reset-ov-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .holiday-delete-btn {
-        border: 1px solid rgba(239, 68, 68, 0.35);
-        background: rgba(239, 68, 68, 0.12);
-        color: #f87171;
-        border-radius: 8px;
-        padding: 6px 10px;
+        border: 1px solid color-mix(in srgb, var(--m3-danger) 35%, transparent);
+        background: color-mix(in srgb, var(--m3-danger) 12%, transparent);
+        color: var(--m3-danger);
+        border-radius: var(--m3-radius-full);
+        padding: 6px 12px;
+        min-height: 34px;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .holiday-delete-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .holiday-delete-btn.confirm {
-        background: #dc2626;
-        border-color: #dc2626;
+        background: var(--m3-danger);
+        border-color: var(--m3-danger);
         color: #ffffff;
       }
 
@@ -10733,23 +11088,24 @@ class PassableLightingCard extends LitElement {
         .popup-content {
           width: 100%;
           max-width: 100%;
-          border-radius: var(--ha-dialog-border-radius, 24px) var(--ha-dialog-border-radius, 24px) 0 0;
+          border-radius: var(--ha-dialog-border-radius, 28px) var(--ha-dialog-border-radius, 28px) 0 0;
           border-bottom: none;
           border-left: none;
           border-right: none;
           padding-bottom: max(24px, env(safe-area-inset-bottom, 24px));
-          animation: ha-popup-sheet-in 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+          animation: ha-popup-sheet-in var(--m3-spatial-default) forwards;
         }
         .popup-content.closing {
-          animation: ha-popup-sheet-out 180ms cubic-bezier(0.2, 0, 0, 1) forwards;
+          animation: ha-popup-sheet-out var(--m3-effects-fast) forwards;
         }
         .drag-handle {
           display: block;
-          width: 36px;
-          height: 5px;
-          background-color: var(--secondary-text-color, #888);
-          border-radius: 3px;
-          margin: -4px auto 4px auto;
+          width: 32px;
+          height: 4px;
+          background-color: var(--ha-bottom-sheet-handle-color, var(--m3-on-surface-variant));
+          opacity: 0.4;
+          border-radius: var(--m3-radius-full);
+          margin: -4px auto 10px auto;
           flex-shrink: 0;
           touch-action: none;
           cursor: grab;
@@ -10784,11 +11140,12 @@ class PassableLightingCard extends LitElement {
       }
 
       @media (prefers-reduced-motion: reduce) {
-        .popup-overlay,
-        .popup-content,
-        .light-drawer {
-          animation: none !important;
-          transition: none !important;
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
         }
       }
     `;
@@ -11138,6 +11495,10 @@ class PassableLightingCardEditor extends LitElement {
 
   static get styles() {
     return css`
+      :host {
+        display: block;
+        font-family: var(--ha-font-family-body, var(--font-family, inherit));
+      }
       .editor-container {
         display: flex;
         flex-direction: column;
@@ -11145,18 +11506,19 @@ class PassableLightingCardEditor extends LitElement {
         padding: 8px 0;
       }
       .section-box {
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.06));
-        border-radius: 12px;
-        padding: 12px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        background: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.08));
+        border-radius: var(--md-sys-shape-corner-large, 16px);
+        padding: 14px;
+        border: 1px solid var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.18)));
         display: flex;
         flex-direction: column;
         gap: 10px;
       }
       .section-box h3 {
         margin: 0;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
         font-size: 0.95rem;
-        color: var(--primary-color, #3b82f6);
+        color: var(--md-sys-color-primary, var(--primary-color));
       }
       .form-group {
         display: flex;
@@ -11166,12 +11528,12 @@ class PassableLightingCardEditor extends LitElement {
       .form-label {
         font-size: 0.9rem;
         font-weight: 600;
-        color: var(--primary-text-color);
+        color: var(--md-sys-color-on-surface, var(--primary-text-color));
       }
       .form-help {
         margin: 0;
         font-size: 0.78rem;
-        color: var(--secondary-text-color);
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
       }
       .switch-row {
         display: flex;
@@ -11186,37 +11548,45 @@ class PassableLightingCardEditor extends LitElement {
       }
       .custom-select {
         width: 100%;
-        padding: 9px 11px;
-        border-radius: 8px;
-        background: var(--card-background-color, #1e1e1e);
-        color: var(--primary-text-color);
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
+        padding: 10px 12px;
+        border-radius: var(--md-sys-shape-corner-small, 8px);
+        background: var(--md-sys-color-surface-container-highest, var(--card-background-color, rgba(128, 128, 128, 0.12)));
+        color: var(--md-sys-color-on-surface, var(--primary-text-color));
+        border: 1px solid var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.25)));
         font-size: 0.9rem;
+      }
+      .custom-select:focus-visible,
+      .add-btn:focus-visible,
+      .remove-btn:focus-visible {
+        outline: var(--wa-focus-ring, 3px solid var(--md-sys-color-secondary, var(--primary-color)));
+        outline-offset: 2px;
       }
       .alert-editor-box {
         padding: 10px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        background: var(--card-background-color, rgba(128, 128, 128, 0.05));
+        border-radius: var(--md-sys-shape-corner-medium, 12px);
+        border: 1px solid var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.2)));
+        background: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.06));
         display: flex;
         flex-direction: column;
         gap: 8px;
       }
       .add-btn {
-        padding: 4px 10px;
-        border-radius: 8px;
+        padding: 6px 12px;
+        min-height: 32px;
+        border-radius: var(--md-sys-shape-corner-full, 9999px);
         border: none;
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #fff);
+        background: var(--md-sys-color-primary, var(--primary-color));
+        color: var(--md-sys-color-on-primary, var(--text-primary-color, #fff));
         font-weight: 600;
         cursor: pointer;
       }
       .remove-btn {
-        padding: 3px 8px;
-        border-radius: 6px;
-        border: 1px solid rgba(239, 68, 68, 0.4);
-        background: rgba(239, 68, 68, 0.12);
-        color: #ef4444;
+        padding: 5px 10px;
+        min-height: 30px;
+        border-radius: var(--md-sys-shape-corner-full, 9999px);
+        border: 1px solid color-mix(in srgb, var(--md-sys-color-error, var(--error-color, #dc2626)) 40%, transparent);
+        background: var(--md-sys-color-error-container, color-mix(in srgb, var(--error-color, #dc2626) 14%, transparent));
+        color: var(--md-sys-color-on-error-container, var(--error-color, #dc2626));
         font-weight: 600;
         cursor: pointer;
       }
