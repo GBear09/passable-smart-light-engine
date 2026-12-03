@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.14.1";
+const CARD_VERSION = "2.14.2";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -3277,6 +3277,7 @@ class PassableLightingCard extends LitElement {
                           `
                         : html`<span class="accordion-mode-sub">${MODE_LABELS[r.active_mode] || r.active_mode}</span>`}
                     <ha-icon
+                      class="accordion-chevron"
                       icon="${isExpanded ? "mdi:chevron-up" : "mdi:chevron-down"}"
                       style="--mdc-icon-size:18px; color:var(--secondary-text-color);"
                     ></ha-icon>
@@ -9654,8 +9655,11 @@ class PassableLightingCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
-        min-width: 0;
-        flex: 1;
+        min-width: 160px;
+        flex: 1 1 180px;
+      }
+      .accordion-room-left .accordion-chevron {
+        flex-shrink: 0;
       }
       .accordion-main-text {
         font-size: 13px;
@@ -9668,12 +9672,35 @@ class PassableLightingCard extends LitElement {
       .accordion-mode-sub {
         font-size: 12px;
         color: var(--m3-on-surface-variant);
+        white-space: nowrap;
+        flex-shrink: 0;
       }
       .accordion-room-controls {
         display: flex;
         align-items: center;
         gap: 5px;
         flex-shrink: 0;
+      }
+      @media (max-width: 560px) {
+        .passable-accordion-header {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 8px;
+          padding: 10px 12px;
+        }
+        .accordion-room-left {
+          width: 100%;
+          flex: none;
+          min-width: 0;
+        }
+        .accordion-room-left .accordion-chevron {
+          margin-left: auto;
+        }
+        .accordion-room-controls {
+          width: 100%;
+          justify-content: space-between;
+          gap: 6px;
+        }
       }
       .step-controller-pill {
         display: inline-flex;
