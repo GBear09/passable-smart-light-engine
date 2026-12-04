@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.14.2";
+const CARD_VERSION = "2.15.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -117,6 +117,7 @@ class PassableLightingCard extends LitElement {
       title: "Lighting",
       show_header: false,
       layout: "tiles",
+      detail_mode: "expand",
       master_light: "light.all_lights",
       show_summary_strip: true,
       show_holiday_banner: false,
@@ -266,6 +267,7 @@ class PassableLightingCard extends LitElement {
       title: "Lighting",
       show_header: false,
       layout: "tiles",
+      detail_mode: "expand",
       master_light: "light.all_lights",
       show_summary_strip: true,
       show_holiday_banner: false,
@@ -281,7 +283,9 @@ class PassableLightingCard extends LitElement {
       ...config,
     };
 
-    if (!this._drawerInitialized && this.config.default_expanded_floor) {
+    if (this.config.detail_mode === "popup") {
+      this._drawerMode = null;
+    } else if (!this._drawerInitialized && this.config.default_expanded_floor) {
       this._drawerMode = this.config.default_expanded_floor;
     }
     this._drawerInitialized = true;
@@ -1289,6 +1293,10 @@ class PassableLightingCard extends LitElement {
   }
 
   _toggleDrawer(mode) {
+    if (this.config?.detail_mode === "popup") {
+      this._openModal("lights", mode);
+      return;
+    }
     this._fireHaptic("light");
     this._drawerMode = this._drawerMode === mode ? null : mode;
     this._syncCountdownTimer();
@@ -2527,7 +2535,7 @@ class PassableLightingCard extends LitElement {
   }
 
   _renderInlineDrawer(floors, allLeaves, leafToRoom, leafGroupName) {
-    if (!this._drawerMode) return "";
+    if (this.config?.detail_mode === "popup" || !this._drawerMode) return "";
     const isActiveMode = this._drawerMode === "active";
     const targetFloor = isActiveMode ? null : floors.find((f) => f.id === this._drawerMode);
     if (!isActiveMode && !targetFloor) return "";
@@ -7949,7 +7957,9 @@ class PassableLightingCard extends LitElement {
                 : this._renderFloorTiles(floors, leafToRoom)
             : html`<div class="drawer-empty">No lights discovered yet.</div>`}
 
-          ${this._renderInlineDrawer(floors, allLeaves, leafToRoom, leafGroupName)}
+          ${c.detail_mode !== "popup"
+            ? this._renderInlineDrawer(floors, allLeaves, leafToRoom, leafGroupName)
+            : ""}
 
           ${this._renderFooterStrip()}
         </div>
@@ -11470,6 +11480,18 @@ class PassableLightingCardEditor extends LitElement {
               <option value="tiles">Compact Floor Tiles (Recommended)</option>
               <option value="rings">5-Across Progress Rings</option>
               <option value="rows">Stacked Floor Rows</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Item Click Behavior</label>
+            <select
+              class="custom-select"
+              .value=${c.detail_mode || "expand"}
+              @change=${(ev) => this._onFieldChange(ev, "detail_mode")}
+            >
+              <option value="expand">Expand Inline (Best for Phones)</option>
+              <option value="popup">Open Popup (Best for Wall Dashboards)</option>
             </select>
           </div>
 
