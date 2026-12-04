@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.15.0";
+const CARD_VERSION = "2.15.1";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -1321,6 +1321,7 @@ class PassableLightingCard extends LitElement {
     }
     clearTimeout(this._closeModalTimer);
     clearTimeout(this._swipeResetTimer);
+    this._modalOpenedAt = Date.now();
     this._modalOpen = true;
     this._lockBackgroundScroll();
     if (!this._wsUnsub && !this._wsSubscribing) {
@@ -1893,12 +1894,18 @@ class PassableLightingCard extends LitElement {
     }, 450);
   }
 
-  _handleRingPointerUp(floor) {
+  _handleRingPointerUp() {
     clearTimeout(this._ringHoldTimer);
-    if (!this._ringHoldFired) {
-      this._toggleDrawer(floor.id);
+  }
+
+  _handleRingClick(floor, ev) {
+    if (this._ringHoldFired) {
+      this._ringHoldFired = false;
+      ev?.preventDefault();
+      ev?.stopPropagation();
+      return;
     }
-    this._ringHoldFired = false;
+    this._toggleDrawer(floor.id);
   }
 
   _handleRingPointerCancel() {
@@ -2246,9 +2253,10 @@ class PassableLightingCard extends LitElement {
               type="button"
               class="ring-tile-btn ${isSelected ? "selected" : ""}"
               @pointerdown=${() => this._handleRingPointerDown(f)}
-              @pointerup=${() => this._handleRingPointerUp(f)}
+              @pointerup=${() => this._handleRingPointerUp()}
               @pointercancel=${() => this._handleRingPointerCancel()}
               @pointerleave=${() => this._handleRingPointerCancel()}
+              @click=${(ev) => this._handleRingClick(f, ev)}
               title="Tap: expand ${f.name} • Hold: toggle ${f.name}"
             >
               <div class="ring-wrap">
@@ -5834,7 +5842,9 @@ class PassableLightingCard extends LitElement {
       <div
         class="popup-overlay"
         @click=${(ev) => {
-          if (ev.target === ev.currentTarget) this._closeModal();
+          if (ev.target === ev.currentTarget && Date.now() - (this._modalOpenedAt || 0) >= 250) {
+            this._closeModal();
+          }
         }}
       >
         <div
