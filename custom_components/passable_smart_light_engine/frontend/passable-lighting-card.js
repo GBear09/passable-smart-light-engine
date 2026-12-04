@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.15.1";
+const CARD_VERSION = "2.16.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -374,6 +374,9 @@ class PassableLightingCard extends LitElement {
 
     if (this.config?.master_light) {
       watched.add(this.config.master_light);
+    }
+    if (Array.isArray(this.config?.embed_entities)) {
+      this.config.embed_entities.forEach((eid) => eid && watched.add(eid));
     }
     if (Array.isArray(this.config?.alerts)) {
       for (const a of this.config.alerts) {
@@ -7919,6 +7922,29 @@ class PassableLightingCard extends LitElement {
     if (!this.hass || !this.config) return html``;
 
     const c = this.config;
+    if (c.display_mode === "room_embed") {
+      const embedEntities = Array.isArray(c.embed_entities)
+        ? c.embed_entities.filter((eid) => Boolean(this.hass?.states?.[eid]))
+        : [];
+      const { leafToRoom } = this._buildEngineRoomMaps();
+      const leafGroupName = {};
+      if (c.room_name) {
+        embedEntities.forEach((eid) => {
+          if (!leafToRoom[eid]) {
+            leafGroupName[eid] = c.room_name;
+          }
+        });
+      }
+      return html`
+        <div class="room-embed-list">
+          ${embedEntities.length > 0
+            ? embedEntities.map((lid) => this._renderLightRow(lid, leafToRoom, leafGroupName, false))
+            : html`<div class="drawer-empty">No lights in this room.</div>`}
+          ${this._toastMsg ? html`<div class="card-toast">${this._toastMsg}</div>` : ""}
+        </div>
+      `;
+    }
+
     const floors = this._resolveFloors();
     const allLeaves = this._getAllLeafLights(floors);
     const { leafToRoom } = this._buildEngineRoomMaps();
@@ -8930,6 +8956,13 @@ class PassableLightingCard extends LitElement {
       }
 
       /* LEAF LIGHT ROW */
+      .room-embed-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+      }
       .light-item-row {
         display: flex;
         flex-direction: column;
@@ -11804,6 +11837,8 @@ class PassableLightingCardEditor extends LitElement {
     `;
   }
 }
+
+PassableLightingCard.supportsRoomEmbed = true;
 
 if (!customElements.get("passable-lighting-card")) {
   customElements.define("passable-lighting-card", PassableLightingCard);

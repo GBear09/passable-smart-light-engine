@@ -2,6 +2,12 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.16.0] - 2026-12-04
+
+### ✨ Room Card Runtime Embedding Support
+- Added `display_mode: "room_embed"` to `passable-lighting-card` (rendering a borderless `.room-embed-list` of `_renderLightRow()` items for `embed_entities`, complete with engine room overrides, notifications, and `✨ Scenes` chips).
+- Exposed `PassableLightingCard.supportsRoomEmbed = true` so `passable-room-card` can embed `passable-lighting-card` directly at runtime with zero UI drift.
+
 ## [2.13.0] - 2026-12-01
 
 ### ✨ Material 3 Expressive (M3E) Design Overhaul
