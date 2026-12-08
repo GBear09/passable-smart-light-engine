@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.16.0";
+const CARD_VERSION = "2.17.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -118,6 +118,7 @@ class PassableLightingCard extends LitElement {
       show_header: false,
       layout: "tiles",
       detail_mode: "expand",
+      alert_layout: "auto",
       master_light: "light.all_lights",
       show_summary_strip: true,
       show_holiday_banner: false,
@@ -268,6 +269,7 @@ class PassableLightingCard extends LitElement {
       show_header: false,
       layout: "tiles",
       detail_mode: "expand",
+      alert_layout: "auto",
       master_light: "light.all_lights",
       show_summary_strip: true,
       show_holiday_banner: false,
@@ -281,6 +283,9 @@ class PassableLightingCard extends LitElement {
       alerts: [],
       floors: [],
       ...config,
+      alert_layout: ["auto", "strip", "compact", "badge"].includes(String(config.alert_layout || "auto").toLowerCase())
+        ? String(config.alert_layout || "auto").toLowerCase()
+        : "auto",
     };
 
     if (this.config.detail_mode === "popup") {
@@ -289,6 +294,12 @@ class PassableLightingCard extends LitElement {
       this._drawerMode = this.config.default_expanded_floor;
     }
     this._drawerInitialized = true;
+  }
+
+  _resolveAlertLayout() {
+    const mode = String(this.config?.alert_layout || "auto").toLowerCase();
+    if (mode === "strip" || mode === "compact" || mode === "badge") return mode;
+    return this.config?.detail_mode === "popup" ? "compact" : "strip";
   }
 
   getCardSize() {
@@ -889,7 +900,7 @@ class PassableLightingCard extends LitElement {
   _normalizeSlug(str) {
     return String(str || "")
       .toLowerCase()
-      .replace(/['’]/g, "")
+      .replace(/['â€™]/g, "")
       .replace(/[^a-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "");
   }
@@ -898,20 +909,20 @@ class PassableLightingCard extends LitElement {
     const raw = String(effect || "").trim();
     const key = raw.toLowerCase();
     const map = {
-      candle: ["🕯️", "Candle"],
-      fire: ["🔥", "Fire"],
-      prism: ["🌈", "Prism"],
-      sparkle: ["✨", "Sparkle"],
-      opal: ["💎", "Opal"],
-      glisten: ["🌟", "Glisten"],
-      sunrise: ["🌅", "Sunrise"],
-      sunset: ["🌇", "Sunset"],
-      cosmos: ["🌌", "Cosmos"],
-      enchant: ["✨", "Enchant"],
-      sunbeam: ["☀️", "Sunbeam"],
-      underwater: ["🌊", "Underwater"],
-      "slow pulse": ["💓", "Slow Pulse"],
-      "fast pulse": ["⚡", "Fast Pulse"],
+      candle: ["ðŸ•¯ï¸", "Candle"],
+      fire: ["ðŸ”¥", "Fire"],
+      prism: ["ðŸŒˆ", "Prism"],
+      sparkle: ["âœ¨", "Sparkle"],
+      opal: ["ðŸ’Ž", "Opal"],
+      glisten: ["ðŸŒŸ", "Glisten"],
+      sunrise: ["ðŸŒ…", "Sunrise"],
+      sunset: ["ðŸŒ‡", "Sunset"],
+      cosmos: ["ðŸŒŒ", "Cosmos"],
+      enchant: ["âœ¨", "Enchant"],
+      sunbeam: ["â˜€ï¸", "Sunbeam"],
+      underwater: ["ðŸŒŠ", "Underwater"],
+      "slow pulse": ["ðŸ’“", "Slow Pulse"],
+      "fast pulse": ["âš¡", "Fast Pulse"],
     };
     const entry = map[key];
     if (entry) {
@@ -920,7 +931,7 @@ class PassableLightingCard extends LitElement {
     const label = raw
       .replace(/_/g, " ")
       .replace(/\b\w/g, (ch) => ch.toUpperCase());
-    return withEmoji ? `✨ ${label}` : label;
+    return withEmoji ? `âœ¨ ${label}` : label;
   }
 
   _getLightEffects(entityId) {
@@ -1020,7 +1031,7 @@ class PassableLightingCard extends LitElement {
       if (!shortName) {
         const prefixText = attrs.group_name || areaName || room?.name || groupLabel || "";
         if (prefixText && fullName.toLowerCase().startsWith(prefixText.toLowerCase())) {
-          shortName = fullName.slice(prefixText.length).replace(/^[\s\-:·]+/, "").trim();
+          shortName = fullName.slice(prefixText.length).replace(/^[\s\-:Â·]+/, "").trim();
         }
         if (!shortName) shortName = fullName;
       }
@@ -1928,145 +1939,190 @@ class PassableLightingCard extends LitElement {
       (r) => r.notification_showing || r.notification_pending
     );
 
+    const alertLayout = this._resolveAlertLayout();
+    const summaryAlerts = [];
+    if (metrics.overrideCount > 0) {
+      summaryAlerts.push({
+        severity: 2,
+        cls: "warning",
+        icon: "mdi:flash-alert",
+        label: `${metrics.overrideCount} Override`,
+        shortLabel: `${metrics.overrideCount} Ovrd`,
+        title: "Manual override active â€” tap to manage or clear",
+        onClick: () => this._openModal("engine", null, overrideRoom?.room_id || null),
+      });
+    }
+    if (metrics.notifyCount > 0) {
+      summaryAlerts.push({
+        severity: 2,
+        cls: "info",
+        icon: "mdi:bell-ring-outline",
+        label: metrics.notifyCount > 1 ? `${metrics.notifyCount} Notify âœ•` : "Notify âœ•",
+        shortLabel: metrics.notifyCount > 1 ? `${metrics.notifyCount} Ntfy` : "Notify",
+        title: notifyRooms.length === 1
+          ? `Visual notification in ${notifyRooms[0].name} â€” tap to clear`
+          : "Visual notifications active â€” tap to clear all",
+        onClick: (ev) => this._clearNotification(notifyRooms.length === 1 ? notifyRooms[0].room_id : null, ev),
+      });
+    }
+    alerts.forEach((alert) => {
+      const color = alert.color || "var(--info-color, #0284c7)";
+      const label =
+        alert.label ||
+        this.hass?.states?.[alert.entity]?.attributes?.friendly_name ||
+        "Alert";
+      summaryAlerts.push({
+        severity: 2,
+        cls: "custom",
+        color,
+        icon: alert.icon || "mdi:alert-circle-outline",
+        label,
+        shortLabel: label.length > 10 ? `${label.slice(0, 9)}â€¦` : label,
+        title: label,
+        onClick: (ev) => {
+          ev.stopPropagation();
+          this._executeActionConfig(
+            alert.tap_action || { action: "more-info", entity: alert.entity },
+            alert.entity
+          );
+        },
+      });
+    });
+    summaryAlerts.sort((a, b) => b.severity - a.severity);
+    const topAlert = summaryAlerts[0] || null;
+    const badgeCls = topAlert
+      ? (topAlert.cls === "warning" ? "warning" : "info")
+      : "neutral";
+    const badgeTitle = summaryAlerts.map((a) => a.label).join(" â€¢ ");
+    const badgeText = summaryAlerts.length > 1 ? String(summaryAlerts.length) : "!";
+
+    const renderSummaryAlertBtn = (a, extraCls = "", useShort = false) => a.cls === "custom"
+      ? html`
+          <button
+            type="button"
+            class="alert-pill-btn ${extraCls}"
+            style="color:${a.color}; border-color:color-mix(in srgb, ${a.color} 40%, transparent); background:color-mix(in srgb, ${a.color} 15%, transparent);"
+            @click=${a.onClick}
+            title="${a.title}"
+          >
+            ${a.icon ? html`<ha-icon icon="${a.icon}" style="--mdc-icon-size:13px;"></ha-icon>` : ""}
+            <span>${useShort ? a.shortLabel : a.label}</span>
+          </button>
+        `
+      : html`
+          <button
+            type="button"
+            class="zone-inline-chip ${a.cls} clickable ${extraCls}"
+            @click=${a.onClick}
+            title="${a.title}"
+          >
+            ${a.icon ? html`<ha-icon icon="${a.icon}" style="--mdc-icon-size:12px;"></ha-icon>` : ""}
+            <span>${useShort ? a.shortLabel : a.label}</span>
+          </button>
+        `;
+
     return html`
       <div class="light-summary-strip">
-        <div class="summary-strip-left">
-          <span class="summary-status-dot ${anyOn ? "on" : ""}"></span>
-          <button
-            type="button"
-            class="strip-active-pill ${this._drawerMode === "active" ? "drawer-open" : ""} ${anyOn ? "lit" : ""}"
-            @click=${() => this._toggleDrawer("active")}
-            title="Tap to expand all currently ON lights"
-          >
-            ${metrics.onLights}/${metrics.totalLights} On
-          </button>
-          ${metrics.totalRooms > 0
-            ? html`
-                <span class="summary-sep">•</span>
-                <button
-                  type="button"
-                  class="strip-link-btn"
-                  @click=${() => this._openModal("engine")}
-                  title="Open Smart Light Engine Controls"
-                >
-                  ${metrics.autoRooms}/${metrics.totalRooms} Auto
-                </button>
-              `
-            : ""}
-          ${metrics.circadianKelvin
-            ? html`
-                <span class="summary-sep">•</span>
-                <span class="strip-metric-text" title="Current Sun-Elevation Circadian Target">
-                  ${metrics.circadianKelvin}K
-                </span>
-              `
-            : ""}
+        <div class="summary-strip-main">
+          <div class="summary-strip-left">
+            <span class="summary-status-dot ${anyOn ? "on" : ""}"></span>
+            <button
+              type="button"
+              class="strip-active-pill ${this._drawerMode === "active" ? "drawer-open" : ""} ${anyOn ? "lit" : ""}"
+              @click=${() => this._toggleDrawer("active")}
+              title="Tap to expand all currently ON lights"
+            >
+              ${metrics.onLights}/${metrics.totalLights} On
+            </button>
+            ${metrics.totalRooms > 0
+              ? html`
+                  <span class="summary-sep">â€¢</span>
+                  <button
+                    type="button"
+                    class="strip-link-btn"
+                    @click=${() => this._openModal("engine")}
+                    title="Open Smart Light Engine Controls"
+                  >
+                    ${metrics.autoRooms}/${metrics.totalRooms} Auto
+                  </button>
+                `
+              : ""}
+            ${metrics.circadianKelvin && (alertLayout === "strip" || summaryAlerts.length === 0)
+              ? html`
+                  <span class="summary-sep strip-secondary-metric">â€¢</span>
+                  <span class="strip-metric-text strip-secondary-metric" title="Current Sun-Elevation Circadian Target">
+                    ${metrics.circadianKelvin}K
+                  </span>
+                `
+              : ""}
+          </div>
+
+          <div class="summary-strip-right">
+            ${alertLayout === "compact" && topAlert
+              ? html`
+                  ${renderSummaryAlertBtn(topAlert, "compact-inline", true)}
+                  ${summaryAlerts.length > 1
+                    ? html`<span class="zone-inline-chip neutral compact-inline" title="${badgeTitle}">+${summaryAlerts.length - 1}</span>`
+                    : ""}
+                `
+              : ""}
+
+            ${anyOn
+              ? html`
+                  <button
+                    type="button"
+                    class="icon-circle-btn all-off-btn"
+                    @click=${() => this._turnOffAllLights(this._getAllLeafLights(floors))}
+                    title="Turn off all lights"
+                    aria-label="Turn off all lights"
+                  >
+                    <ha-icon icon="mdi:power" style="--mdc-icon-size:16px;"></ha-icon>
+                  </button>
+                `
+              : ""}
+
+            ${this.config?.show_stats_button !== false
+              ? html`
+                  <button
+                    type="button"
+                    class="icon-circle-btn"
+                    @click=${() => {
+                      if (this.config?.stats_tap_action?.action) {
+                        this._executeActionConfig(this.config.stats_tap_action);
+                      } else {
+                        this._openStatsModal();
+                      }
+                    }}
+                    title="Open Light Stats"
+                  >
+                    <ha-icon icon="mdi:chart-line" style="--mdc-icon-size:16px;"></ha-icon>
+                  </button>
+                `
+              : ""}
+
+            <button
+              type="button"
+              class="icon-circle-btn badge-anchor"
+              @click=${() => this._openModal("lights")}
+              title="${summaryAlerts.length > 0 ? `Open Lighting Command Center (${badgeTitle})` : "Open Lighting Command Center"}"
+            >
+              <ha-icon icon="mdi:tune-variant" style="--mdc-icon-size:16px;"></ha-icon>
+              ${topAlert && alertLayout === "badge"
+                ? html`<span class="icon-corner-badge ${badgeCls}" title="${badgeTitle}">${badgeText}</span>`
+                : topAlert && alertLayout === "compact"
+                ? html`<span class="icon-corner-badge narrow-fallback ${badgeCls}" title="${badgeTitle}">${badgeText}</span>`
+                : ""}
+            </button>
+          </div>
         </div>
 
-        <div class="summary-strip-right">
-          ${metrics.overrideCount > 0
-            ? html`
-                <button
-                  type="button"
-                  class="zone-inline-chip warning clickable"
-                  @click=${() =>
-                    this._openModal("engine", null, overrideRoom?.room_id || null)}
-                  title="Manual override active — tap to manage or clear"
-                >
-                  ${metrics.overrideCount} Override
-                </button>
-              `
-            : ""}
-
-          ${metrics.notifyCount > 0
-            ? html`
-                <button
-                  type="button"
-                  class="zone-inline-chip info clickable"
-                  @click=${(ev) =>
-                    this._clearNotification(
-                      notifyRooms.length === 1 ? notifyRooms[0].room_id : null,
-                      ev
-                    )}
-                  title="${notifyRooms.length === 1
-                    ? `Visual notification in ${notifyRooms[0].name} — tap to clear`
-                    : "Visual notifications active — tap to clear all"}"
-                >
-                  ${metrics.notifyCount > 1 ? `${metrics.notifyCount} Notify ✕` : "Notify ✕"}
-                </button>
-              `
-            : ""}
-
-          ${alerts.map((alert) => {
-            const color = alert.color || "var(--info-color, #0284c7)";
-            const label =
-              alert.label ||
-              this.hass?.states?.[alert.entity]?.attributes?.friendly_name ||
-              "Alert";
-            return html`
-              <button
-                type="button"
-                class="alert-pill-btn"
-                style="color:${color}; border-color:color-mix(in srgb, ${color} 40%, transparent); background:color-mix(in srgb, ${color} 15%, transparent);"
-                @click=${(ev) => {
-                  ev.stopPropagation();
-                  this._executeActionConfig(
-                    alert.tap_action || { action: "more-info", entity: alert.entity },
-                    alert.entity
-                  );
-                }}
-                title="${label}"
-              >
-                ${alert.icon
-                  ? html`<ha-icon icon="${alert.icon}" style="--mdc-icon-size:14px;"></ha-icon>`
-                  : ""}
-                <span>${label}</span>
-              </button>
-            `;
-          })}
-
-          ${anyOn
-            ? html`
-                <button
-                  type="button"
-                  class="all-off-pill-btn"
-                  @click=${() => this._turnOffAllLights(this._getAllLeafLights(floors))}
-                  title="Turn off all lights"
-                >
-                  <ha-icon icon="mdi:power" style="--mdc-icon-size:14px;"></ha-icon>
-                  <span>All Off</span>
-                </button>
-              `
-            : ""}
-
-          ${this.config?.show_stats_button !== false
-            ? html`
-                <button
-                  type="button"
-                  class="icon-circle-btn"
-                  @click=${() => {
-                    if (this.config?.stats_tap_action?.action) {
-                      this._executeActionConfig(this.config.stats_tap_action);
-                    } else {
-                      this._openStatsModal();
-                    }
-                  }}
-                  title="Open Light Stats"
-                >
-                  <ha-icon icon="mdi:chart-line" style="--mdc-icon-size:16px;"></ha-icon>
-                </button>
-              `
-            : ""}
-
-          <button
-            type="button"
-            class="icon-circle-btn"
-            @click=${() => this._openModal("lights")}
-            title="Open Lighting Command Center"
-          >
-            <ha-icon icon="mdi:tune-variant" style="--mdc-icon-size:16px;"></ha-icon>
-          </button>
-        </div>
+        ${alertLayout === "strip" && summaryAlerts.length > 0
+          ? html`
+              <div class="summary-alert-substrip">
+                ${summaryAlerts.map((a) => renderSummaryAlertBtn(a))}
+              </div>
+            `
+          : ""}
       </div>
     `;
   }
@@ -2109,7 +2165,7 @@ class PassableLightingCard extends LitElement {
         ? `${name} active`
         : isLit
           ? `${onCount} of ${deduped.length} holiday light${deduped.length === 1 ? "" : "s"} on`
-          : `${name} · Ready at sunset`;
+          : `${name} Â· Ready at sunset`;
 
     return html`
       <div
@@ -2260,7 +2316,7 @@ class PassableLightingCard extends LitElement {
               @pointercancel=${() => this._handleRingPointerCancel()}
               @pointerleave=${() => this._handleRingPointerCancel()}
               @click=${(ev) => this._handleRingClick(f, ev)}
-              title="Tap: expand ${f.name} • Hold: toggle ${f.name}"
+              title="Tap: expand ${f.name} â€¢ Hold: toggle ${f.name}"
             >
               <div class="ring-wrap">
                 <svg class="ring-svg" viewBox="0 0 40 40">
@@ -2306,46 +2362,77 @@ class PassableLightingCard extends LitElement {
           const fs = this._getFloorStats(f, leafToRoom);
           const isOn = fs.on > 0;
           const isSelected = this._drawerMode === f.id;
+          const alertLayout = this._resolveAlertLayout();
+          const rowChips = [];
+          if (fs.hasOverride) {
+            rowChips.push({ severity: 2, cls: "warning", label: "Override", shortLabel: "Ovrd" });
+          }
+          if (fs.hasNotify) {
+            rowChips.push({ severity: 1, cls: "info", label: "Notify", shortLabel: "Notify" });
+          }
+          const topRowChip = rowChips[0] || null;
+          const rowBadgeCls = topRowChip ? (topRowChip.cls === "warning" ? "warning" : "info") : "neutral";
+          const rowBadgeTitle = rowChips.map((ch) => ch.label).join(" â€¢ ");
+          const rowBadgeText = rowChips.length > 1 ? String(rowChips.length) : "!";
+
           return html`
             <div
               class="light-zone-card row ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
               @click=${() => this._toggleDrawer(f.id)}
               title="Tap to expand ${f.name} lights"
             >
-              <div class="row-left">
-                <div class="light-zone-icon-wrap ${isOn ? "lit" : ""}">
-                  <ha-icon icon="${f.icon}" style="--mdc-icon-size:20px;"></ha-icon>
-                </div>
-                <div class="row-text">
-                  <div class="row-title-line">
-                    <span class="row-title">${f.name}</span>
-                    ${fs.hasOverride
-                      ? html`<span class="zone-inline-chip warning">Override</span>`
-                      : ""}
-                    ${fs.hasNotify
-                      ? html`<span class="zone-inline-chip info">Notify</span>`
+              <div class="row-main-line">
+                <div class="row-left">
+                  <div class="light-zone-icon-wrap ${isOn ? "lit" : ""}">
+                    <ha-icon icon="${f.icon}" style="--mdc-icon-size:20px;"></ha-icon>
+                    ${topRowChip && alertLayout === "badge"
+                      ? html`<span class="icon-corner-badge ${rowBadgeCls}" title="${rowBadgeTitle}">${rowBadgeText}</span>`
+                      : topRowChip && alertLayout === "compact"
+                      ? html`<span class="icon-corner-badge narrow-fallback ${rowBadgeCls}" title="${rowBadgeTitle}">${rowBadgeText}</span>`
                       : ""}
                   </div>
-                  <div class="row-sub">
-                    <span>${fs.on}/${fs.total} lights on</span>
-                    <ha-icon
-                      icon="${isSelected ? "mdi:chevron-up" : "mdi:chevron-down"}"
-                      style="--mdc-icon-size:15px;"
-                    ></ha-icon>
+                  <div class="row-text">
+                    <div class="row-title-line">
+                      <span class="row-title">${f.name}</span>
+                      ${alertLayout === "compact" && topRowChip
+                        ? html`
+                            <span class="zone-inline-chip ${topRowChip.cls} compact-inline" title="${topRowChip.label}">
+                              ${topRowChip.shortLabel}
+                            </span>
+                            ${rowChips.length > 1
+                              ? html`<span class="zone-inline-chip neutral compact-inline" title="${rowBadgeTitle}">+${rowChips.length - 1}</span>`
+                              : ""}
+                          `
+                        : ""}
+                    </div>
+                    <div class="row-sub">
+                      <span>${fs.on}/${fs.total} lights on</span>
+                      <ha-icon
+                        icon="${isSelected ? "mdi:chevron-up" : "mdi:chevron-down"}"
+                        style="--mdc-icon-size:15px;"
+                      ></ha-icon>
+                    </div>
                   </div>
                 </div>
+                <div class="row-right">
+                  <span class="row-pct ${isOn ? "lit" : ""}">${isOn ? `${fs.pct}%` : "Off"}</span>
+                  <button
+                    type="button"
+                    class="floor-power-btn ${isOn ? "lit" : ""}"
+                    @click=${(ev) => this._toggleFloor(f, ev)}
+                    title="Toggle ${f.name}"
+                  >
+                    <ha-icon icon="mdi:power" style="--mdc-icon-size:15px;"></ha-icon>
+                  </button>
+                </div>
               </div>
-              <div class="row-right">
-                <span class="row-pct ${isOn ? "lit" : ""}">${isOn ? `${fs.pct}%` : "Off"}</span>
-                <button
-                  type="button"
-                  class="floor-power-btn ${isOn ? "lit" : ""}"
-                  @click=${(ev) => this._toggleFloor(f, ev)}
-                  title="Toggle ${f.name}"
-                >
-                  <ha-icon icon="mdi:power" style="--mdc-icon-size:15px;"></ha-icon>
-                </button>
-              </div>
+              ${alertLayout === "strip" && rowChips.length > 0
+                ? html`
+                    <div class="unit-alert-strip" @click=${(ev) => ev.stopPropagation()}>
+                      ${rowChips.map((ch) => html`<span class="zone-inline-chip ${ch.cls}">${ch.label}</span>`)}
+                    </div>
+                  `
+                : ""}
             </div>
           `;
         })}
@@ -2383,7 +2470,7 @@ class PassableLightingCard extends LitElement {
     } else if (leafGroupName[entityId]) {
       contextParts.push(leafGroupName[entityId]);
     }
-    const subText = contextParts.join(" · ");
+    const subText = contextParts.join(" Â· ");
 
     return html`
       <div class="light-item-row ${isOn ? "lit" : ""}">
@@ -2415,7 +2502,7 @@ class PassableLightingCard extends LitElement {
                         @click=${(ev) => this._clearNotification(room.room_id, ev)}
                         title="Clear visual notification for ${room.name}"
                       >
-                        ${isNotifClaimed ? "Notify ✕" : "Notify Pending ✕"}
+                        ${isNotifClaimed ? "Notify âœ•" : "Notify Pending âœ•"}
                       </button>
                     `
                   : ""}
@@ -2427,7 +2514,7 @@ class PassableLightingCard extends LitElement {
                         @click=${(ev) => this._clearOverride(room.room_id, ev)}
                         title="Clear manual override for ${room.name}"
                       >
-                        Override ${this._formatCountdown(this._getOverrideRemainingSec(room))} ✕
+                        Override ${this._formatCountdown(this._getOverrideRemainingSec(room))} âœ•
                       </button>
                     `
                   : ""}
@@ -2445,7 +2532,7 @@ class PassableLightingCard extends LitElement {
                       >
                         ${hasActiveEffect
                           ? this._formatEffectLabel(currentEffect, true)
-                          : `✨ Scenes${isScenesOpen ? " ▴" : ""}`}
+                          : `âœ¨ Scenes${isScenesOpen ? " â–´" : ""}`}
                       </button>
                     `
                   : ""}
@@ -2566,8 +2653,8 @@ class PassableLightingCard extends LitElement {
 
     const floorStats = targetFloor ? this._getFloorStats(targetFloor, leafToRoom) : null;
     const title = isActiveMode
-      ? `Active Lights • ${list.length} on`
-      : `${targetFloor.name} • ${floorStats.on}/${floorStats.total} on`;
+      ? `Active Lights â€¢ ${list.length} on`
+      : `${targetFloor.name} â€¢ ${floorStats.on}/${floorStats.total} on`;
 
     return html`
       <div class="light-drawer">
@@ -2693,7 +2780,7 @@ class PassableLightingCard extends LitElement {
                   class="footer-chip ${awayOn ? "amber-strong" : ""}"
                   @click=${() => this._toggleSubsystemEntity("switch.simulate_presence_away_mode")}
                 >
-                  Away Sim${awayOn ? " · Active" : ""}
+                  Away Sim${awayOn ? " Â· Active" : ""}
                 </button>
               `
             : ""}
@@ -2703,7 +2790,7 @@ class PassableLightingCard extends LitElement {
           class="footer-command-link"
           @click=${() => this._openModal("engine")}
         >
-          Command Center →
+          Command Center â†’
         </button>
       </div>
     `;
@@ -2724,7 +2811,7 @@ class PassableLightingCard extends LitElement {
     const rawRatio = Number(room.lux_yield);
     const defaultRatio = !isNaN(rawRatio) && rawRatio > 0 ? rawRatio : 0.2;
 
-    // Mirror engine.get_expected_lux linear interpolation/extrapolation across 0–100%
+    // Mirror engine.get_expected_lux linear interpolation/extrapolation across 0â€“100%
     const expectedLuxAt = (pct) => {
       if (!hasLearned) return Math.max(0, pct * defaultRatio);
       if (pct <= points[0][0]) {
@@ -2913,7 +3000,7 @@ class PassableLightingCard extends LitElement {
             fill="var(--secondary-text-color)"
             font-size="9.5"
             font-weight="600"
-          >Dimmer Brightness (%) → Measured Illuminance (lx)</text>
+          >Dimmer Brightness (%) â†’ Measured Illuminance (lx)</text>
 
           <path d="${areaPath}" fill="url(#${gradId})"></path>
 
@@ -2973,14 +3060,14 @@ class PassableLightingCard extends LitElement {
               <div class="yield-points-strip">
                 ${points.map(
                   ([pct, lux]) => html`
-                    <span class="yield-point-pill">${Math.round(pct)}% → ${fmtLux(lux)} lx</span>
+                    <span class="yield-point-pill">${Math.round(pct)}% â†’ ${fmtLux(lux)} lx</span>
                   `
                 )}
               </div>
             `
           : html`
               <div class="yield-fallback-note">
-                Estimated from default lux ratio (${room.lux_yield} lx/%) — tap Calibrate Curve to measure
+                Estimated from default lux ratio (${room.lux_yield} lx/%) â€” tap Calibrate Curve to measure
               </div>
             `}
       </div>
@@ -3140,7 +3227,7 @@ class PassableLightingCard extends LitElement {
                                     @click=${(ev) => this._clearOverride(r.room_id, ev)}
                                     title="Tap to clear manual override"
                                   >
-                                    Override ${this._formatCountdown(this._getOverrideRemainingSec(r))} ✕
+                                    Override ${this._formatCountdown(this._getOverrideRemainingSec(r))} âœ•
                                   </button>
                                   ${r.notification_showing || r.notification_pending
                                     ? html`
@@ -3150,7 +3237,7 @@ class PassableLightingCard extends LitElement {
                                           @click=${(ev) => this._clearNotification(r.room_id, ev)}
                                           title="Tap to clear visual notification"
                                         >
-                                          ${r.notification_showing ? "Notify ✕" : "Notify Pending ✕"}
+                                          ${r.notification_showing ? "Notify âœ•" : "Notify Pending âœ•"}
                                         </button>
                                       `
                                     : ""}
@@ -3163,7 +3250,7 @@ class PassableLightingCard extends LitElement {
                                       @click=${(ev) => this._clearNotification(r.room_id, ev)}
                                       title="Tap to clear visual notification"
                                     >
-                                      ${r.notification_showing ? "Notify ✕" : "Notify Pending ✕"}
+                                      ${r.notification_showing ? "Notify âœ•" : "Notify Pending âœ•"}
                                     </button>
                                   `
                                 : html`<span class="zone-inline-chip neutral">${modeLabel}</span>`}
@@ -3189,7 +3276,7 @@ class PassableLightingCard extends LitElement {
                   ${roomScenes.length > 0
                     ? html`
                         <div class="room-scenes-strip">
-                          <span class="scenes-strip-icon">✨</span>
+                          <span class="scenes-strip-icon">âœ¨</span>
                           ${roomScenes.map(
                             (sc) => html`
                               <button
@@ -3254,7 +3341,7 @@ class PassableLightingCard extends LitElement {
           >
             <span class="kpi-label">OVERRIDES</span>
             <span class="kpi-val ${metrics.overrideCount > 0 ? "amber" : ""}">
-              ${metrics.overrideCount}${metrics.overrideCount > 0 ? " ✕" : ""}
+              ${metrics.overrideCount}${metrics.overrideCount > 0 ? " âœ•" : ""}
             </span>
           </button>
           <div class="light-kpi-card">
@@ -3291,7 +3378,7 @@ class PassableLightingCard extends LitElement {
                               @click=${(ev) => this._clearNotification(r.room_id, ev)}
                               title="Tap to clear visual notification"
                             >
-                              ${r.notification_showing ? "Notify ✕" : "Notify Pending ✕"}
+                              ${r.notification_showing ? "Notify âœ•" : "Notify Pending âœ•"}
                             </button>
                           `
                         : html`<span class="accordion-mode-sub">${MODE_LABELS[r.active_mode] || r.active_mode}</span>`}
@@ -3340,8 +3427,8 @@ class PassableLightingCard extends LitElement {
                         <div class="engine-detail-meta">
                           <span class="detail-yield">
                             Yield: <strong>${r.lux_yield} lx/%</strong>
-                            ${r.ambient_lux !== null ? ` • Live: ${r.ambient_lux} lx` : ""}
-                            • Blended: ${r.blended_target_lux} lx
+                            ${r.ambient_lux !== null ? ` â€¢ Live: ${r.ambient_lux} lx` : ""}
+                            â€¢ Blended: ${r.blended_target_lux} lx
                           </span>
                           <div class="detail-badges">
                             <span class="zone-inline-chip neutral">Media ${r.media_target_pct}%</span>
@@ -3354,7 +3441,7 @@ class PassableLightingCard extends LitElement {
                                     class="zone-inline-chip warning clickable"
                                     @click=${(ev) => this._clearOverride(r.room_id, ev)}
                                   >
-                                    Clear Override ✕
+                                    Clear Override âœ•
                                   </button>
                                 `
                               : ""}
@@ -3365,7 +3452,7 @@ class PassableLightingCard extends LitElement {
                                     class="zone-inline-chip info clickable"
                                     @click=${(ev) => this._clearNotification(r.room_id, ev)}
                                   >
-                                    Clear Notify ✕
+                                    Clear Notify âœ•
                                   </button>
                                 `
                               : ""}
@@ -3600,7 +3687,7 @@ class PassableLightingCard extends LitElement {
                                 }}
                                 aria-label="Remove"
                               >
-                                ✕
+                                âœ•
                               </button>
                             `
                           : ""}
@@ -3811,7 +3898,7 @@ class PassableLightingCard extends LitElement {
 
       <div class="modal-scroll-area thin-scroll room-cfg-scroll">
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">⚙️ Hardware, Presence &amp; Target Lux</div>
+          <div class="room-cfg-card-title">âš™ï¸ Hardware, Presence &amp; Target Lux</div>
           <div class="room-cfg-field">
             <span class="room-cfg-label">Room Display Name</span>
             <input
@@ -3941,7 +4028,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">☀️ Circadian Rhythm</div>
+          <div class="room-cfg-card-title">â˜€ï¸ Circadian Rhythm</div>
           ${this._renderConfigToggle(
             "circadian_enabled",
             "Enable Sun-Based Circadian Rhythm",
@@ -3980,7 +4067,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">🌙 Late Night Mode</div>
+          <div class="room-cfg-card-title">ðŸŒ™ Late Night Mode</div>
           ${this._renderConfigToggle(
             "late_night_enabled",
             "Enable Late Night Mode",
@@ -4020,7 +4107,7 @@ class PassableLightingCard extends LitElement {
                       @click=${() => this._setRoomDraftField("late_night_condition_type", "fixed_time")}
                     >
                       <ha-ripple></ha-ripple>
-                      🕒 Fixed Schedule
+                      ðŸ•’ Fixed Schedule
                     </button>
                     <button
                       type="button"
@@ -4028,7 +4115,7 @@ class PassableLightingCard extends LitElement {
                       @click=${() => this._setRoomDraftField("late_night_condition_type", "datetime_helper")}
                     >
                       <ha-ripple></ha-ripple>
-                      📅 Time Helpers
+                      ðŸ“… Time Helpers
                     </button>
                     <button
                       type="button"
@@ -4036,7 +4123,7 @@ class PassableLightingCard extends LitElement {
                       @click=${() => this._setRoomDraftField("late_night_condition_type", "entity_state")}
                     >
                       <ha-ripple></ha-ripple>
-                      🔌 Entity / State
+                      ðŸ”Œ Entity / State
                     </button>
                   </div>
                 </div>
@@ -4119,7 +4206,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">📺 Media Player Dimming</div>
+          <div class="room-cfg-card-title">ðŸ“º Media Player Dimming</div>
           ${this._renderConfigEntityPicker(
             "media_entities",
             "Media Player Entities",
@@ -4158,7 +4245,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">🛑 Overrides, Bypasses &amp; Sensor Safeguards</div>
+          <div class="room-cfg-card-title">ðŸ›‘ Overrides, Bypasses &amp; Sensor Safeguards</div>
           <div class="room-cfg-info-banner">
             Manual wall-switch and app changes are always detected automatically. Optional switches and helpers below let you view or trigger locks from dashboards and automations.
           </div>
@@ -4232,7 +4319,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">🔔 Visual Notification Light</div>
+          <div class="room-cfg-card-title">ðŸ”” Visual Notification Light</div>
           ${this._renderConfigToggle(
             "notification_light_enabled",
             "Enable Visual Notification Light",
@@ -4310,8 +4397,8 @@ class PassableLightingCard extends LitElement {
       }
     }
     return timeText
-      ? `Next: ${lightLabel} → ${actionState} at ${timeText}`
-      : `Next: ${lightLabel} → ${actionState}`;
+      ? `Next: ${lightLabel} â†’ ${actionState} at ${timeText}`
+      : `Next: ${lightLabel} â†’ ${actionState}`;
   }
 
   _getFallbackHolidayState() {
@@ -4643,7 +4730,7 @@ class PassableLightingCard extends LitElement {
                             }
                           }}
                         >
-                          ✕
+                          âœ•
                         </button>
                       </span>
                     `;
@@ -4706,7 +4793,7 @@ class PassableLightingCard extends LitElement {
                                 <strong>${st.attributes?.friendly_name || st.entity_id}</strong>
                                 <span style="opacity:0.65;font-size:10.5px;margin-left:5px;">${st.entity_id}</span>
                               </span>
-                              <span style="font-size:10.5px;opacity:0.75;">${isPicked ? "✓" : st.state}</span>
+                              <span style="font-size:10.5px;opacity:0.75;">${isPicked ? "âœ“" : st.state}</span>
                             </button>
                           `;
                         })}
@@ -5186,7 +5273,7 @@ class PassableLightingCard extends LitElement {
 
       <div class="modal-scroll-area thin-scroll room-cfg-scroll">
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">📅 Schedule &amp; Holiday Identity</div>
+          <div class="room-cfg-card-title">ðŸ“… Schedule &amp; Holiday Identity</div>
           <div class="room-cfg-two-col">
             <div class="room-cfg-field">
               <span class="room-cfg-label">Holiday Name</span>
@@ -5284,7 +5371,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">🎨 Holiday Default Look</div>
+          <div class="room-cfg-card-title">ðŸŽ¨ Holiday Default Look</div>
           <span class="room-cfg-help">
             Applied to all participating lights unless overridden for an individual fixture below.
           </span>
@@ -5298,7 +5385,7 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">💡 Participating Lights &amp; Smart Plugs</div>
+          <div class="room-cfg-card-title">ðŸ’¡ Participating Lights &amp; Smart Plugs</div>
           ${this._renderHolidayEntityPicker({
             pickerKey: "hol_participating_lights",
             label: "Participating Holiday Lights",
@@ -5323,10 +5410,10 @@ class PassableLightingCard extends LitElement {
 
         <div class="room-cfg-card">
           <div class="room-cfg-card-title">
-            ✨ Per-Light Customizations (${activeOverrideCount} Active)
+            âœ¨ Per-Light Customizations (${activeOverrideCount} Active)
           </div>
           <span class="room-cfg-help">
-            Give each fixture its own look—for example, Porch on a Hue Flame scene or orange, Side Sconce purple RGB, and Lumary 3 Soffit on a WLED preset or Tuya scene.
+            Give each fixture its own lookâ€”for example, Porch on a Hue Flame scene or orange, Side Sconce purple RGB, and Lumary 3 Soffit on a WLED preset or Tuya scene.
           </span>
 
           <div class="holiday-light-ov-list">
@@ -5533,11 +5620,11 @@ class PassableLightingCard extends LitElement {
               >
                 <div class="holiday-hero-text">
                   <div class="holiday-hero-kicker">
-                    ${active.name}${active.start_date && active.end_date ? ` · ${active.start_date} to ${active.end_date}` : ""}
+                    ${active.name}${active.start_date && active.end_date ? ` Â· ${active.start_date} to ${active.end_date}` : ""}
                   </div>
                   <div class="holiday-hero-phrase">${active.phrase || active.name}</div>
                   <div class="holiday-hero-meta">
-                    Mode: ${active.light_mode || "rgb"} · ${holidayLights.length} participating light${holidayLights.length === 1 ? "" : "s"}
+                    Mode: ${active.light_mode || "rgb"} Â· ${holidayLights.length} participating light${holidayLights.length === 1 ? "" : "s"}
                   </div>
                 </div>
                 ${holidayLights.length > 0
@@ -5667,13 +5754,13 @@ class PassableLightingCard extends LitElement {
                     <div class="holiday-cat-name">
                       ${h.name}
                       ${h.start_date && h.end_date
-                        ? html`<span class="holiday-cat-dates">· ${h.start_date}–${h.end_date}</span>`
+                        ? html`<span class="holiday-cat-dates">Â· ${h.start_date}â€“${h.end_date}</span>`
                         : ""}
                     </div>
                     <div class="holiday-cat-sub">
                       ${h.phrase || h.light_mode}
                       ${Number(h.override_count || 0) > 0
-                        ? html`<span class="holiday-cat-ov-tag">· ${h.override_count} custom light(s)</span>`
+                        ? html`<span class="holiday-cat-ov-tag">Â· ${h.override_count} custom light(s)</span>`
                         : ""}
                     </div>
                   </div>
@@ -5799,7 +5886,7 @@ class PassableLightingCard extends LitElement {
         <div class="away-meta-chips">
           <span class="zone-inline-chip neutral">Mode: ${sim.mode || "hybrid"}</span>
           <span class="zone-inline-chip neutral">Lookback: ${sim.lookback_days ?? 7}d</span>
-          <span class="zone-inline-chip neutral">Jitter: ±${sim.jitter_minutes ?? 15}m</span>
+          <span class="zone-inline-chip neutral">Jitter: Â±${sim.jitter_minutes ?? 15}m</span>
           ${sim.label ? html`<span class="zone-inline-chip neutral">Label: ${sim.label}</span>` : ""}
         </div>
 
@@ -5877,8 +5964,8 @@ class PassableLightingCard extends LitElement {
                 <h3>Lighting Command Center</h3>
                 <div class="popup-header-sub">
                   ${metrics.onLights}/${metrics.totalLights} on
-                  ${metrics.totalRooms > 0 ? ` • ${metrics.autoRooms}/${metrics.totalRooms} Auto` : ""}
-                  ${metrics.circadianKelvin ? ` • ${metrics.circadianKelvin}K` : ""}
+                  ${metrics.totalRooms > 0 ? ` â€¢ ${metrics.autoRooms}/${metrics.totalRooms} Auto` : ""}
+                  ${metrics.circadianKelvin ? ` â€¢ ${metrics.circadianKelvin}K` : ""}
                 </div>
               </div>
             </div>
@@ -6231,7 +6318,7 @@ class PassableLightingCard extends LitElement {
             </span>
           </div>
           <div class="stats-chart-submeta">
-            Seed ${Math.round(seedLux)} lx • Now ${this._formatCompactNum(blendedLux)} lx
+            Seed ${Math.round(seedLux)} lx â€¢ Now ${this._formatCompactNum(blendedLux)} lx
           </div>
         </div>
 
@@ -6290,7 +6377,7 @@ class PassableLightingCard extends LitElement {
                 text-anchor="middle"
                 fill="var(--secondary-text-color)"
                 font-size="9.5"
-              >${deg}°</text>
+              >${deg}Â°</text>
             `;
           })}
 
@@ -6301,7 +6388,7 @@ class PassableLightingCard extends LitElement {
             fill="var(--secondary-text-color)"
             font-size="9.5"
             font-weight="600"
-          >Sun Elevation (Night &lt; 0° • Daylight &gt; 0°)</text>
+          >Sun Elevation (Night &lt; 0Â° â€¢ Daylight &gt; 0Â°)</text>
 
           <line
             x1="${padLeft}"
@@ -6372,14 +6459,14 @@ class PassableLightingCard extends LitElement {
             <span class="stats-legend-dot" style="background:#f59e0b;"></span>Pref Samples
           </span>
           <span class="stats-legend-item">
-            <span class="stats-legend-dot" style="background:#a855f7;"></span>Now (${Math.round(nowElev)}°)
+            <span class="stats-legend-dot" style="background:#a855f7;"></span>Now (${Math.round(nowElev)}Â°)
           </span>
         </div>
 
         ${samples.length === 0
           ? html`
               <div class="stats-muted-note">
-                No manual preference samples yet — using ${Math.round(seedLux)} lx seed until manual adjustments are learned.
+                No manual preference samples yet â€” using ${Math.round(seedLux)} lx seed until manual adjustments are learned.
               </div>
             `
           : ""}
@@ -6542,7 +6629,7 @@ class PassableLightingCard extends LitElement {
             class="stats-tune-btn"
             @click=${() => this._openModal("engine", null, room.room_id)}
           >
-            Tune Room →
+            Tune Room â†’
           </button>
         </div>
 
@@ -6599,12 +6686,12 @@ class PassableLightingCard extends LitElement {
                 <span class="stats-scrub-hint">Hover or drag chart to inspect</span>
                 <span class="stats-scrub-summary">
                   ${room.active_mode === "media" && room.media_target_pct != null
-                    ? `Media Target: ${room.media_target_pct}%${room.has_lux_sensor ? ` • Live: ${room.ambient_lux ?? "--"} lx` : ""}`
+                    ? `Media Target: ${room.media_target_pct}%${room.has_lux_sensor ? ` â€¢ Live: ${room.ambient_lux ?? "--"} lx` : ""}`
                     : room.active_mode === "late_night" && room.late_night_target_pct != null
-                      ? `Night Target: ${room.late_night_target_pct}%${room.has_lux_sensor ? ` • Live: ${room.ambient_lux ?? "--"} lx` : ""}`
+                      ? `Night Target: ${room.late_night_target_pct}%${room.has_lux_sensor ? ` â€¢ Live: ${room.ambient_lux ?? "--"} lx` : ""}`
                       : room.has_lux_sensor
-                        ? `Live: ${room.ambient_lux ?? "--"} lx • Target: ${room.blended_target_lux} lx`
-                        : "No lux sensor — showing brightness & mode"}
+                        ? `Live: ${room.ambient_lux ?? "--"} lx â€¢ Target: ${room.blended_target_lux} lx`
+                        : "No lux sensor â€” showing brightness & mode"}
                 </span>
               `}
         </div>
@@ -7217,7 +7304,7 @@ class PassableLightingCard extends LitElement {
               `
             : html`
                 <span class="stats-scrub-hint">
-                  Tap a room chip below to toggle visibility, or → to inspect
+                  Tap a room chip below to toggle visibility, or â†’ to inspect
                 </span>
               `}
         </div>
@@ -7339,7 +7426,7 @@ class PassableLightingCard extends LitElement {
               <div class="stats-muted-note">
                 ${filteredRooms.length === 0
                   ? "No illuminance sensors on this floor."
-                  : "All rooms hidden — tap a room chip below to show."}
+                  : "All rooms hidden â€” tap a room chip below to show."}
               </div>
             `
           : ""}
@@ -7382,7 +7469,7 @@ class PassableLightingCard extends LitElement {
                     this._clearChartScrub("inspector");
                   }}
                 >
-                  →
+                  â†’
                 </button>
               </div>
             `;
@@ -7539,7 +7626,7 @@ class PassableLightingCard extends LitElement {
                         <span class="stats-usage-lit">
                           Lit ${this._formatHoursShort(r.lit_hours)}
                           ${totalModeHrs > 0
-                            ? ` · Act ${this._formatHoursShort(totalModeHrs)}`
+                            ? ` Â· Act ${this._formatHoursShort(totalModeHrs)}`
                             : ""}
                         </span>
                       </div>
@@ -7746,8 +7833,8 @@ class PassableLightingCard extends LitElement {
                 <h3>Light Stats</h3>
                 <div class="popup-header-sub">
                   Last ${hoursLabel}
-                  ${roomCount > 0 ? ` • ${roomCount} Room${roomCount === 1 ? "" : "s"}` : ""}
-                  ${kelvin ? ` • ${kelvin}K` : ""}
+                  ${roomCount > 0 ? ` â€¢ ${roomCount} Room${roomCount === 1 ? "" : "s"}` : ""}
+                  ${kelvin ? ` â€¢ ${kelvin}K` : ""}
                 </div>
               </div>
             </div>
@@ -7833,7 +7920,7 @@ class PassableLightingCard extends LitElement {
                     ${data.recorder_available === false
                     ? html`
                         <div class="stats-warn-banner">
-                          Recorder history unavailable — showing live snapshots only.
+                          Recorder history unavailable â€” showing live snapshots only.
                         </div>
                       `
                     : ""}
@@ -7969,7 +8056,7 @@ class PassableLightingCard extends LitElement {
                 <div class="header-subtitle-row">
                   <p class="subtitle">
                     ${metrics.onLights} of ${metrics.totalLights} lights on
-                    ${metrics.totalRooms > 0 ? ` • ${metrics.autoRooms}/${metrics.totalRooms} Auto` : ""}
+                    ${metrics.totalRooms > 0 ? ` â€¢ ${metrics.autoRooms}/${metrics.totalRooms} Auto` : ""}
                   </p>
                 </div>
               </div>
@@ -8146,30 +8233,52 @@ class PassableLightingCard extends LitElement {
       /* SUMMARY STRIP (sibling of .hvac-summary-strip) */
       .light-summary-strip {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px 10px;
-        padding: 7px 12px;
+        flex-direction: column;
+        gap: 6px;
+        padding: 7px 10px;
         border-radius: var(--m3-radius-inner);
         min-height: 40px;
         background: var(--m3-surface);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         box-sizing: border-box;
       }
+      .summary-strip-main {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        min-height: 30px;
+        min-width: 0;
+        width: 100%;
+      }
       .summary-strip-left {
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 6px;
         min-width: 0;
+        overflow: hidden;
       }
       .summary-strip-right {
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
-        gap: 6px;
+        flex-wrap: nowrap;
+        gap: 5px;
         flex-shrink: 0;
+      }
+      .summary-alert-substrip,
+      .unit-alert-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        padding-top: 6px;
+        margin-top: 1px;
+        border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 42%, transparent);
+      }
+      @container (max-width: 420px) {
+        .strip-secondary-metric { display: none; }
       }
       .summary-status-dot {
         width: 8px;
@@ -8313,6 +8422,48 @@ class PassableLightingCard extends LitElement {
       }
       .all-off-pill-btn:hover {
         background: color-mix(in srgb, var(--m3-amber) 24%, transparent);
+      }
+      .icon-circle-btn.all-off-btn {
+        background: color-mix(in srgb, var(--m3-amber) 16%, transparent);
+        color: var(--m3-amber);
+        border-color: color-mix(in srgb, var(--m3-amber) 38%, transparent);
+      }
+      .icon-circle-btn.all-off-btn:hover {
+        background: color-mix(in srgb, var(--m3-amber) 24%, transparent);
+        border-color: color-mix(in srgb, var(--m3-amber) 55%, transparent);
+      }
+      .icon-circle-btn.badge-anchor,
+      .light-zone-icon-wrap {
+        position: relative;
+        overflow: visible;
+      }
+      .icon-corner-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: var(--m3-radius-full);
+        font-size: 10.5px;
+        font-weight: 800;
+        line-height: 17px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 0 2px var(--m3-surface);
+        pointer-events: none;
+        z-index: 2;
+      }
+      .icon-corner-badge.danger { background: var(--m3-danger); color: var(--m3-on-error, #fff); }
+      .icon-corner-badge.warning { background: var(--m3-warn); color: var(--m3-on-surface, #111); }
+      .icon-corner-badge.info { background: var(--m3-info, var(--m3-primary)); color: var(--m3-on-primary, #fff); }
+      .icon-corner-badge.neutral { background: var(--m3-surface-highest); color: var(--m3-on-surface); }
+      .icon-corner-badge.narrow-fallback { display: none; }
+      @container (max-width: 340px) {
+        .zone-inline-chip.compact-inline,
+        .alert-pill-btn.compact-inline { display: none; }
+        .icon-corner-badge.narrow-fallback { display: inline-flex; }
       }
       .icon-circle-btn {
         width: 36px;
@@ -8770,9 +8921,16 @@ class PassableLightingCard extends LitElement {
       .light-zone-card.row {
         padding: 9px 11px;
         display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .row-main-line {
+        display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+        width: 100%;
+        min-width: 0;
       }
       .row-left {
         display: flex;
@@ -8780,20 +8938,28 @@ class PassableLightingCard extends LitElement {
         gap: 10px;
         min-width: 0;
         flex: 1;
+        overflow: visible;
       }
       .row-text {
         min-width: 0;
         flex: 1;
+        overflow: hidden;
       }
       .row-title-line {
         display: flex;
         align-items: center;
+        flex-wrap: nowrap;
         gap: 6px;
+        min-width: 0;
+        overflow: hidden;
       }
       .row-title {
         font-size: 15px;
         font-weight: 700;
         color: var(--m3-on-surface);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .row-sub {
         display: flex;
@@ -11538,6 +11704,20 @@ class PassableLightingCardEditor extends LitElement {
             </select>
           </div>
 
+          <div class="form-group">
+            <label class="form-label">Alert Chips Layout</label>
+            <select
+              class="custom-select"
+              .value=${["auto", "strip", "compact", "badge"].includes(String(c.alert_layout || "auto").toLowerCase()) ? String(c.alert_layout || "auto").toLowerCase() : "auto"}
+              @change=${(ev) => this._onFieldChange(ev, "alert_layout")}
+            >
+              <option value="auto">Auto (Follows Detail Mode)</option>
+              <option value="strip">Full-Width Alert Strip</option>
+              <option value="compact">Compact Priority Chip (+N)</option>
+              <option value="badge">Icon Corner Badge</option>
+            </select>
+          </div>
+
           <div class="switch-row">
             <label class="form-label">Show Top Summary Strip</label>
             <ha-switch
@@ -11605,7 +11785,7 @@ class PassableLightingCardEditor extends LitElement {
           ></ha-textfield>
 
           <ha-textfield
-            label="Legacy Stats Navigation Path (deprecated — built-in Light Stats popup used by default)"
+            label="Legacy Stats Navigation Path (deprecated â€” built-in Light Stats popup used by default)"
             .value=${c.stats_navigation_path || ""}
             @input=${(ev) => this._onFieldChange(ev, "stats_navigation_path")}
           ></ha-textfield>
