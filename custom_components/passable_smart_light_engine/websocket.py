@@ -28,7 +28,33 @@ from .const import (
     CONF_CIRCADIAN_ENABLED,
     CONF_CREATE_FREEZE_SWITCH,
     CONF_CREATE_OVERRIDE_SWITCH,
+    CONF_DECORATIONS_OFF_TIME,
+    CONF_DECORATIONS_OFF_TRIGGER,
+    CONF_DECORATIONS_ON_TIME,
+    CONF_DECORATIONS_ON_TRIGGER,
+    CONF_DECORATIONS_SUNSET_OFFSET_MIN,
     CONF_DEFAULT_LUX_RATIO,
+    CONF_EXTERIOR_BASELINE_BRIGHTNESS_PCT,
+    CONF_EXTERIOR_BASELINE_KELVIN,
+    CONF_EXTERIOR_BASELINE_OVERRIDES,
+    CONF_EXTERIOR_DUSK_TO_DAWN_ENABLED,
+    CONF_EXTERIOR_LIGHTS,
+    CONF_EXTERIOR_OFF_TIME,
+    CONF_EXTERIOR_OFF_TRIGGER,
+    CONF_EXTERIOR_ON_TIME,
+    CONF_EXTERIOR_ON_TRIGGER,
+    CONF_EXTERIOR_SUNRISE_OFFSET_MIN,
+    CONF_EXTERIOR_SUNSET_OFFSET_MIN,
+    CONF_HOLIDAY_DECORATIONS_ENABLED,
+    CONF_HOLIDAY_GLOBAL_DECORATIONS,
+    CONF_HOLIDAY_GLOBAL_LABEL,
+    CONF_HOLIDAY_GLOBAL_LIGHTS,
+    CONF_HOLIDAY_HOME_STATE_ENTITY,
+    CONF_HOLIDAY_LATE_NIGHT_BEHAVIOR,
+    CONF_HOLIDAY_LIGHTING_ENABLED,
+    CONF_HOLIDAY_OFF_TIME,
+    CONF_HOLIDAY_OFF_TRIGGER,
+    CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
     CONF_IGNORE_MAX_BRIGHTNESS_OVERRIDE,
     CONF_LATE_NIGHT_CONDITION_TYPE,
     CONF_LATE_NIGHT_ENABLED,
@@ -110,6 +136,7 @@ from .const import (
     LIGHT_MODES,
     PER_LIGHT_MODES,
     RESET_TYPES,
+    WLED_HOLIDAY_THEMES,
 )
 from .engine import (
     PassableLightingEngine,
@@ -199,6 +226,8 @@ def _serialize_holiday(holiday: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
         "wled_palette": holiday.get("wled_palette", "") or "",
         "effect": holiday.get("effect", "") or "",
         "fallback_effect": holiday.get("fallback_effect", "") or "",
+        "effect_speed": holiday.get("effect_speed"),
+        "effect_intensity": holiday.get("effect_intensity"),
         "rgb_color": rgb_color,
         "color_temp_kelvin": int(holiday.get("color_temp_kelvin", 2200)),
         "brightness_pct": int(holiday.get("brightness_pct", 100)),
@@ -641,6 +670,8 @@ def build_engine_snapshot(hass: HomeAssistant) -> Dict[str, Any]:
         "active_decorations": [],
         "default_lights": [],
         "light_capabilities": {},
+        "options": {},
+        "wled_holiday_themes": WLED_HOLIDAY_THEMES,
         "catalog": [],
     }
     holiday_coord = engine.holiday_lighting
@@ -668,6 +699,8 @@ def build_engine_snapshot(hass: HomeAssistant) -> Dict[str, Any]:
                 "active_decorations": holiday_coord.active_decorations,
                 "default_lights": holiday_coord.resolve_participating_lights(None),
                 "light_capabilities": build_light_capabilities_map(hass),
+                "options": dict(holiday_coord.store.options),
+                "wled_holiday_themes": WLED_HOLIDAY_THEMES,
                 "catalog": catalog,
             }
         except Exception as err:
@@ -743,6 +776,8 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_apply_holiday)
     websocket_api.async_register_command(hass, ws_save_holiday)
     websocket_api.async_register_command(hass, ws_delete_holiday)
+    websocket_api.async_register_command(hass, ws_update_holiday_options)
+    websocket_api.async_register_command(hass, ws_apply_wled_theme)
     domain_data["websocket_registered"] = True
 
 
@@ -1686,6 +1721,218 @@ async def ws_delete_holiday(
         hass.async_create_task(holiday_coord._async_evaluate_schedule_trigger())
 
     connection.send_result(msg["id"], {"success": True, "holiday_id": holiday_id})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/update_holiday_options",
+        vol.Required("options"): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_update_holiday_options(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: Dict[str, Any],
+) -> None:
+    """Update global Exterior Dusk-to-Dawn, Holiday, and Decoration options."""
+    data = hass.data.get(DOMAIN, {})
+    holiday_store = data.get("holiday_store")
+    holiday_coord = data.get("holiday_coordinator")
+    if not holiday_store:
+        connection.send_error(msg["id"], "not_found", "Holiday Store is not loaded.")
+        return
+
+    raw = msg.get("options") or {}
+    updates: Dict[str, Any] = {}
+
+    def _clean_entity_list(val: Any) -> List[str]:
+        if isinstance(val, str):
+            return [val.strip()] if val.strip() else []
+        if isinstance(val, (list, tuple)):
+            out: List[str] = []
+            for item in val:
+                s = str(item or "").strip()
+                if s and s not in out:
+                    out.append(s)
+            return out
+        return []
+
+    for b_key in (
+        CONF_HOLIDAY_LIGHTING_ENABLED,
+        CONF_HOLIDAY_DECORATIONS_ENABLED,
+        CONF_EXTERIOR_DUSK_TO_DAWN_ENABLED,
+        CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+    ):
+        if b_key in raw:
+            updates[b_key] = bool(raw[b_key])
+
+    for list_key in (
+        CONF_EXTERIOR_LIGHTS,
+        CONF_HOLIDAY_GLOBAL_LIGHTS,
+        CONF_HOLIDAY_GLOBAL_DECORATIONS,
+    ):
+        if list_key in raw:
+            updates[list_key] = _clean_entity_list(raw[list_key])
+
+    for s_key in (
+        CONF_HOLIDAY_GLOBAL_LABEL,
+        CONF_HOLIDAY_HOME_STATE_ENTITY,
+        CONF_EXTERIOR_ON_TIME,
+        CONF_EXTERIOR_OFF_TIME,
+        CONF_DECORATIONS_ON_TIME,
+        CONF_DECORATIONS_OFF_TIME,
+        CONF_HOLIDAY_OFF_TIME,
+    ):
+        if s_key in raw:
+            updates[s_key] = str(raw[s_key] or "").strip()
+
+    trigger_rules = {
+        CONF_EXTERIOR_ON_TRIGGER: ("sunset", "fixed_time"),
+        CONF_EXTERIOR_OFF_TRIGGER: ("sunrise", "fixed_time"),
+        CONF_DECORATIONS_ON_TRIGGER: ("sunset", "fixed_time"),
+        CONF_DECORATIONS_OFF_TRIGGER: ("sleep", "sunrise", "fixed_time"),
+        CONF_HOLIDAY_OFF_TRIGGER: ("sleep", "sunrise", "fixed_time"),
+        CONF_HOLIDAY_LATE_NIGHT_BEHAVIOR: ("all_night", "revert_to_baseline_at_sleep"),
+    }
+    for t_key, allowed in trigger_rules.items():
+        if t_key in raw:
+            val = str(raw[t_key] or "").strip()
+            if val not in allowed:
+                connection.send_error(
+                    msg["id"], "invalid_format", f"Unsupported value '{val}' for {t_key}."
+                )
+                return
+            updates[t_key] = val
+
+    int_ranges = {
+        CONF_EXTERIOR_SUNSET_OFFSET_MIN: (-180, 180),
+        CONF_EXTERIOR_SUNRISE_OFFSET_MIN: (-180, 180),
+        CONF_DECORATIONS_SUNSET_OFFSET_MIN: (-180, 180),
+        CONF_EXTERIOR_BASELINE_KELVIN: (1500, 6535),
+        CONF_EXTERIOR_BASELINE_BRIGHTNESS_PCT: (1, 100),
+    }
+    for i_key, (lo, hi) in int_ranges.items():
+        if i_key in raw:
+            try:
+                updates[i_key] = max(lo, min(hi, int(round(float(raw[i_key])))))
+            except (TypeError, ValueError):
+                connection.send_error(
+                    msg["id"], "invalid_format", f"Invalid integer value for {i_key}."
+                )
+                return
+
+    if CONF_EXTERIOR_BASELINE_OVERRIDES in raw:
+        raw_ov = raw[CONF_EXTERIOR_BASELINE_OVERRIDES]
+        if raw_ov is None:
+            raw_ov = {}
+        if not isinstance(raw_ov, dict):
+            connection.send_error(
+                msg["id"],
+                "invalid_format",
+                "exterior_baseline_overrides must be an object.",
+            )
+            return
+        clean_ov: Dict[str, Dict[str, Any]] = {}
+        for lid, ov_raw in raw_ov.items():
+            if not lid or not isinstance(ov_raw, dict):
+                continue
+            ov_cfg, ov_err = _normalize_ws_light_cfg(ov_raw, None, is_override=True)
+            if ov_err:
+                connection.send_error(msg["id"], "invalid_format", f"{lid}: {ov_err}")
+                return
+            if ov_cfg is not None:
+                clean_ov[str(lid).strip()] = ov_cfg
+        updates[CONF_EXTERIOR_BASELINE_OVERRIDES] = clean_ov
+
+    holiday_store.update_options(updates)
+    await holiday_store.async_save()
+
+    if holiday_coord:
+        holiday_coord._active_holiday = holiday_coord.evaluate_active_holiday()
+        # Force re-actuation if currently active so new lights/baseline overrides apply immediately
+        was_holiday = holiday_coord.is_holiday_active_now
+        was_baseline = holiday_coord.is_baseline_active
+        holiday_coord._is_holiday_active = False
+        holiday_coord._is_baseline_active = False
+        await holiday_coord._async_evaluate_schedule_trigger()
+        if not (was_holiday or was_baseline):
+            holiday_coord._update_entities()
+
+    connection.send_result(
+        msg["id"], {"success": True, "options": dict(holiday_store.options)}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/apply_wled_theme",
+        vol.Required("entity_id"): str,
+        vol.Optional("theme_id"): vol.Any(str, None),
+        vol.Optional("light_mode"): str,
+        vol.Optional("effect"): str,
+        vol.Optional("wled_palette"): str,
+        vol.Optional("wled_palette_entity"): str,
+        vol.Optional("wled_preset"): str,
+        vol.Optional("wled_preset_entity"): str,
+        vol.Optional("effect_speed"): vol.Any(int, float, None),
+        vol.Optional("effect_intensity"): vol.Any(int, float, None),
+        vol.Optional("brightness_pct"): vol.Any(int, float, None),
+        vol.Optional("color_temp_kelvin"): vol.Any(int, float, None),
+        vol.Optional("rgb_color"): list,
+    }
+)
+@websocket_api.async_response
+async def ws_apply_wled_theme(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: Dict[str, Any],
+) -> None:
+    """Apply a curated WLED theme or custom effect/palette/speed/intensity look immediately."""
+    holiday_coord = hass.data.get(DOMAIN, {}).get("holiday_coordinator")
+    if not holiday_coord:
+        connection.send_error(
+            msg["id"], "not_found", "Holiday Lighting Coordinator is not loaded."
+        )
+        return
+
+    entity_id = str(msg.get("entity_id") or "").strip()
+    if not entity_id:
+        connection.send_error(msg["id"], "invalid_format", "entity_id is required.")
+        return
+
+    cfg: Dict[str, Any] = {}
+    theme_id = str(msg.get("theme_id") or "").strip()
+    if theme_id:
+        matched = next(
+            (t for t in WLED_HOLIDAY_THEMES if t.get("id") == theme_id),
+            None,
+        )
+        if not matched:
+            connection.send_error(
+                msg["id"], "not_found", f"WLED theme '{theme_id}' was not found."
+            )
+            return
+        cfg.update(matched)
+
+    for key in (
+        "light_mode",
+        "effect",
+        "wled_palette",
+        "wled_palette_entity",
+        "wled_preset",
+        "wled_preset_entity",
+        "effect_speed",
+        "effect_intensity",
+        "brightness_pct",
+        "color_temp_kelvin",
+        "rgb_color",
+    ):
+        if msg.get(key) is not None:
+            cfg[key] = msg[key]
+
+    result = await holiday_coord.async_apply_wled_theme(entity_id, cfg)
+    connection.send_result(msg["id"], result)
 
 
 # ==========================================

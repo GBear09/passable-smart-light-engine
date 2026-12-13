@@ -27,6 +27,7 @@ from .const import (
     CONF_DECORATIONS_SUNSET_OFFSET_MIN,
     CONF_EXTERIOR_BASELINE_BRIGHTNESS_PCT,
     CONF_EXTERIOR_BASELINE_KELVIN,
+    CONF_EXTERIOR_BASELINE_OVERRIDES,
     CONF_EXTERIOR_DUSK_TO_DAWN_ENABLED,
     CONF_EXTERIOR_LIGHTS,
     CONF_EXTERIOR_OFF_TIME,
@@ -54,6 +55,7 @@ from .const import (
     DEFAULT_DECORATIONS_SUNSET_OFFSET_MIN,
     DEFAULT_EXTERIOR_BASELINE_BRIGHTNESS_PCT,
     DEFAULT_EXTERIOR_BASELINE_KELVIN,
+    DEFAULT_EXTERIOR_BASELINE_OVERRIDES,
     DEFAULT_EXTERIOR_DUSK_TO_DAWN_ENABLED,
     DEFAULT_EXTERIOR_LIGHTS,
     DEFAULT_EXTERIOR_OFF_TIME,
@@ -91,6 +93,7 @@ from .const import (
     LIGHT_MODE_WLED_PRESET,
     MODE_EXTERIOR_BASELINE,
     MODE_HOLIDAY,
+    WLED_HOLIDAY_THEMES,
 )
 from .engine import clamp_kelvin_for_entity, get_light_members
 
@@ -121,9 +124,12 @@ def is_date_in_range(now_m: int, now_d: int, sm: int, sd: int, em: int, ed: int)
 
 
 def _extract_companions_from_siblings(
-    hass: HomeAssistant, light_entity_id: str, sibling_entries: List[Any]
+    hass: HomeAssistant,
+    light_entity_id: str,
+    sibling_entries: List[Any],
+    light_platform: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Extract firmware effects and companion WLED/Tuya select/number entities for a light."""
+    """Extract firmware effects and companion WLED/Tuya select/number/switch entities for a light."""
     st = hass.states.get(light_entity_id)
     raw_effects = st.attributes.get("effect_list") if st else None
     effects: List[str] = []
@@ -140,11 +146,16 @@ def _extract_companions_from_siblings(
     palette_select: Optional[str] = None
     speed_number: Optional[str] = None
     intensity_number: Optional[str] = None
+    sync_send_switch: Optional[str] = None
+    sync_receive_switch: Optional[str] = None
+    has_wled_sibling = (light_platform or "").lower() == "wled"
 
     for ent in sibling_entries:
         eid = getattr(ent, "entity_id", None)
         if not eid or getattr(ent, "disabled", False):
             continue
+        if (getattr(ent, "platform", None) or "").lower() == "wled":
+            has_wled_sibling = True
         dom = getattr(ent, "domain", None) or eid.split(".")[0]
         key_text = f"{eid} {getattr(ent, 'unique_id', '') or ''}".lower()
 
@@ -162,6 +173,11 @@ def _extract_companions_from_siblings(
                 speed_number = eid
             elif "intensity" in key_text and not intensity_number:
                 intensity_number = eid
+        elif dom == "switch":
+            if "sync_send" in key_text and not sync_send_switch:
+                sync_send_switch = eid
+            elif "sync_receive" in key_text and not sync_receive_switch:
+                sync_receive_switch = eid
 
     def _read_options(select_id: Optional[str]) -> List[str]:
         if not select_id:
@@ -179,6 +195,11 @@ def _extract_companions_from_siblings(
                 presets.append(opt)
 
     palettes = _read_options(palette_select)
+    is_wled = bool(
+        has_wled_sibling
+        or palette_select
+        or (preset_select and (speed_number or intensity_number))
+    )
 
     return {
         "effects": effects,
@@ -190,39 +211,142 @@ def _extract_companions_from_siblings(
         "palettes": palettes,
         "speed_number": speed_number,
         "intensity_number": intensity_number,
+        "sync_send_switch": sync_send_switch,
+        "sync_receive_switch": sync_receive_switch,
+        "preset_selects": [preset_select] if preset_select else [],
+        "playlist_selects": [playlist_select] if playlist_select else [],
+        "scene_selects": [scene_select] if scene_select else [],
+        "palette_selects": [palette_select] if palette_select else [],
+        "speed_numbers": [speed_number] if speed_number else [],
+        "intensity_numbers": [intensity_number] if intensity_number else [],
+        "sync_send_switches": [sync_send_switch] if sync_send_switch else [],
+        "sync_receive_switches": [sync_receive_switch] if sync_receive_switch else [],
+        "is_wled": is_wled,
+        "is_group": False,
+        "members": [light_entity_id],
     }
 
 
-def discover_light_companions(hass: HomeAssistant, light_entity_id: str) -> Dict[str, Any]:
-    """Discover firmware effects and sibling WLED/Tuya companion entities on the same HA device."""
-    sibling_entries: List[Any] = []
-    try:
-        reg = er.async_get(hass)
-        if reg and getattr(reg, "entities", None):
-            ent_entry = reg.async_get(light_entity_id) if hasattr(reg, "async_get") else None
-            if not ent_entry:
-                ent_entry = reg.entities.get(light_entity_id)
-            dev_id = getattr(ent_entry, "device_id", None) if ent_entry else None
-            if dev_id:
-                sibling_entries = [
-                    e for e in reg.entities.values() if getattr(e, "device_id", None) == dev_id
-                ]
-    except Exception:
-        sibling_entries = []
+def _merge_group_companions(
+    light_entity_id: str,
+    member_ids: List[str],
+    member_infos: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Merge companion entity metadata across all member lights in a HA light group."""
+    effects: List[str] = []
+    presets: List[str] = []
+    palettes: List[str] = []
+    preset_selects: List[str] = []
+    playlist_selects: List[str] = []
+    scene_selects: List[str] = []
+    palette_selects: List[str] = []
+    speed_numbers: List[str] = []
+    intensity_numbers: List[str] = []
+    sync_send_switches: List[str] = []
+    sync_receive_switches: List[str] = []
+    is_wled = False
 
-    return _extract_companions_from_siblings(hass, light_entity_id, sibling_entries)
+    def _add_unique(target: List[str], items: List[str]) -> None:
+        for item in items:
+            if item and item not in target:
+                target.append(item)
+
+    for info in member_infos:
+        if info.get("is_wled"):
+            is_wled = True
+        _add_unique(effects, info.get("effects") or [])
+        _add_unique(presets, info.get("presets") or [])
+        _add_unique(palettes, info.get("palettes") or [])
+        _add_unique(preset_selects, info.get("preset_selects") or [])
+        _add_unique(playlist_selects, info.get("playlist_selects") or [])
+        _add_unique(scene_selects, info.get("scene_selects") or [])
+        _add_unique(palette_selects, info.get("palette_selects") or [])
+        _add_unique(speed_numbers, info.get("speed_numbers") or [])
+        _add_unique(intensity_numbers, info.get("intensity_numbers") or [])
+        _add_unique(sync_send_switches, info.get("sync_send_switches") or [])
+        _add_unique(sync_receive_switches, info.get("sync_receive_switches") or [])
+
+    return {
+        "effects": effects,
+        "preset_select": preset_selects[0] if preset_selects else None,
+        "playlist_select": playlist_selects[0] if playlist_selects else None,
+        "scene_select": scene_selects[0] if scene_selects else None,
+        "presets": presets,
+        "palette_select": palette_selects[0] if palette_selects else None,
+        "palettes": palettes,
+        "speed_number": speed_numbers[0] if speed_numbers else None,
+        "intensity_number": intensity_numbers[0] if intensity_numbers else None,
+        "sync_send_switch": sync_send_switches[0] if sync_send_switches else None,
+        "sync_receive_switch": sync_receive_switches[0] if sync_receive_switches else None,
+        "preset_selects": preset_selects,
+        "playlist_selects": playlist_selects,
+        "scene_selects": scene_selects,
+        "palette_selects": palette_selects,
+        "speed_numbers": speed_numbers,
+        "intensity_numbers": intensity_numbers,
+        "sync_send_switches": sync_send_switches,
+        "sync_receive_switches": sync_receive_switches,
+        "is_wled": is_wled,
+        "is_group": len(member_ids) > 1,
+        "members": list(member_ids),
+    }
+
+
+def _discover_single_light_companions(
+    hass: HomeAssistant,
+    light_entity_id: str,
+    by_device: Optional[Dict[str, List[Any]]] = None,
+    light_to_device: Optional[Dict[str, str]] = None,
+    light_to_platform: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """Discover companions for a single non-group light entity."""
+    sibling_entries: List[Any] = []
+    platform: Optional[str] = light_to_platform.get(light_entity_id) if light_to_platform else None
+    if by_device is not None and light_to_device is not None:
+        dev_id = light_to_device.get(light_entity_id)
+        sibling_entries = by_device.get(dev_id, []) if dev_id else []
+    else:
+        try:
+            reg = er.async_get(hass)
+            if reg and getattr(reg, "entities", None):
+                ent_entry = reg.async_get(light_entity_id) if hasattr(reg, "async_get") else None
+                if not ent_entry:
+                    ent_entry = reg.entities.get(light_entity_id)
+                platform = getattr(ent_entry, "platform", None) if ent_entry else None
+                dev_id = getattr(ent_entry, "device_id", None) if ent_entry else None
+                if dev_id:
+                    sibling_entries = [
+                        e for e in reg.entities.values() if getattr(e, "device_id", None) == dev_id
+                    ]
+        except Exception:
+            sibling_entries = []
+
+    return _extract_companions_from_siblings(hass, light_entity_id, sibling_entries, platform)
+
+
+def discover_light_companions(hass: HomeAssistant, light_entity_id: str) -> Dict[str, Any]:
+    """Discover firmware effects and sibling WLED/Tuya companion entities (including across light groups)."""
+    members = get_light_members(hass, light_entity_id)
+    if len(members) > 1:
+        member_infos = [_discover_single_light_companions(hass, m) for m in members]
+        return _merge_group_companions(light_entity_id, members, member_infos)
+    return _discover_single_light_companions(hass, light_entity_id)
 
 
 def build_light_capabilities_map(hass: HomeAssistant) -> Dict[str, Dict[str, Any]]:
-    """Build capability & companion entity map across all light entities in Home Assistant."""
+    """Build capability & companion entity map across all light entities (and light groups) in Home Assistant."""
     by_device: Dict[str, List[Any]] = {}
     light_to_device: Dict[str, str] = {}
+    light_to_platform: Dict[str, str] = {}
     try:
         reg = er.async_get(hass)
         if reg and getattr(reg, "entities", None):
             for ent in reg.entities.values():
                 if getattr(ent, "disabled", False):
                     continue
+                if getattr(ent, "domain", None) == "light":
+                    if getattr(ent, "platform", None):
+                        light_to_platform[ent.entity_id] = str(ent.platform)
                 dev_id = getattr(ent, "device_id", None)
                 if not dev_id:
                     continue
@@ -240,17 +364,29 @@ def build_light_capabilities_map(hass: HomeAssistant) -> Dict[str, Dict[str, Any
     except Exception:
         pass
 
+    single_cache: Dict[str, Dict[str, Any]] = {}
+
+    def _get_single(lid: str) -> Dict[str, Any]:
+        if lid not in single_cache:
+            single_cache[lid] = _discover_single_light_companions(
+                hass, lid, by_device, light_to_device, light_to_platform
+            )
+        return single_cache[lid]
+
     capabilities: Dict[str, Dict[str, Any]] = {}
     for lid in sorted(all_light_ids):
-        dev_id = light_to_device.get(lid)
-        siblings = by_device.get(dev_id, []) if dev_id else []
-        info = _extract_companions_from_siblings(hass, lid, siblings)
+        members = get_light_members(hass, lid)
+        if len(members) > 1:
+            info = _merge_group_companions(lid, members, [_get_single(m) for m in members])
+        else:
+            info = _get_single(lid)
         if (
             info["effects"]
             or info["preset_select"]
             or info["playlist_select"]
             or info["scene_select"]
             or info["palette_select"]
+            or info["is_wled"]
         ):
             capabilities[lid] = info
     return capabilities
@@ -287,6 +423,7 @@ class HolidayStore:
                 CONF_EXTERIOR_OFF_TIME: DEFAULT_EXTERIOR_OFF_TIME,
                 CONF_EXTERIOR_BASELINE_KELVIN: DEFAULT_EXTERIOR_BASELINE_KELVIN,
                 CONF_EXTERIOR_BASELINE_BRIGHTNESS_PCT: DEFAULT_EXTERIOR_BASELINE_BRIGHTNESS_PCT,
+                CONF_EXTERIOR_BASELINE_OVERRIDES: copy.deepcopy(DEFAULT_EXTERIOR_BASELINE_OVERRIDES),
                 CONF_HOLIDAY_LATE_NIGHT_BEHAVIOR: DEFAULT_HOLIDAY_LATE_NIGHT_BEHAVIOR,
                 # Decoration Plugs Schedule
                 CONF_DECORATIONS_ON_TRIGGER: DEFAULT_DECORATIONS_ON_TRIGGER,
@@ -337,6 +474,8 @@ class HolidayStore:
             for k, v in self._data["options"].items():
                 if k not in saved_options:
                     saved_options[k] = v
+            if not isinstance(saved_options.get(CONF_EXTERIOR_BASELINE_OVERRIDES), dict):
+                saved_options[CONF_EXTERIOR_BASELINE_OVERRIDES] = {}
             self._data["options"] = saved_options
 
             saved_holidays = stored.get("holidays", {})
@@ -973,30 +1112,262 @@ class HolidayLightingCoordinator:
 
     def _inject_solid_reset_if_needed(self, light_id: str, svc_data: Dict[str, Any]) -> None:
         """Reset animated WLED/bulb effects back to Solid/None when applying static white or RGB."""
-        st = self.hass.states.get(light_id)
-        if not st:
+        candidates = [light_id] + [m for m in get_light_members(self.hass, light_id) if m != light_id]
+        needs_reset = False
+        eff_lists: List[Any] = []
+        for cid in candidates:
+            st = self.hass.states.get(cid)
+            if not st:
+                continue
+            curr_eff = str(st.attributes.get("effect") or "").strip()
+            if curr_eff and curr_eff.lower() not in ("none", "off", "solid"):
+                needs_reset = True
+            elist = st.attributes.get("effect_list")
+            if isinstance(elist, (list, tuple)):
+                eff_lists.append(elist)
+        if not needs_reset:
             return
-        curr_eff = str(st.attributes.get("effect") or "").strip()
-        if not curr_eff or curr_eff.lower() in ("none", "off", "solid"):
-            return
-        eff_list = st.attributes.get("effect_list")
-        if not isinstance(eff_list, (list, tuple)):
-            return
-        for item in eff_list:
-            if isinstance(item, str) and item.strip().lower() == "solid":
-                svc_data["effect"] = item.strip()
-                return
-        for item in eff_list:
-            if isinstance(item, str) and item.strip().lower() in ("none", "off"):
-                svc_data["effect"] = item.strip()
-                return
+        for eff_list in eff_lists:
+            for item in eff_list:
+                if isinstance(item, str) and item.strip().lower() == "solid":
+                    svc_data["effect"] = item.strip()
+                    return
+        for eff_list in eff_lists:
+            for item in eff_list:
+                if isinstance(item, str) and item.strip().lower() in ("none", "off"):
+                    svc_data["effect"] = item.strip()
+                    return
+
+    async def _async_reset_wled_palette_if_needed(self, light_id: str, ctx: Context) -> None:
+        """Reset WLED color palette(s) back to Default when switching to static white or RGB."""
+        companions = discover_light_companions(self.hass, light_id)
+        for pal_ent in companions.get("palette_selects") or []:
+            st = self.hass.states.get(pal_ent)
+            if not st:
+                continue
+            curr = str(st.state or "").strip()
+            opts = st.attributes.get("options") or []
+            if curr and curr.lower() != "default":
+                default_opt = next(
+                    (str(o).strip() for o in opts if isinstance(o, str) and o.strip().lower() == "default"),
+                    None,
+                )
+                if default_opt:
+                    try:
+                        await self.hass.services.async_call(
+                            "select",
+                            "select_option",
+                            {ATTR_ENTITY_ID: pal_ent, "option": default_opt},
+                            context=ctx,
+                        )
+                    except Exception as err:
+                        _LOGGER.debug(
+                            "PassableSmartLighting: Could not reset palette on '%s': %s", pal_ent, err
+                        )
+
+    async def _async_apply_wled_preset_to_light(
+        self, light_id: str, cfg: Dict[str, Any], brightness_pct: int, ctx: Context
+    ) -> bool:
+        """Apply a WLED preset/playlist across a light or every member controller of a WLED group."""
+        companions = discover_light_companions(self.hass, light_id)
+        explicit_ent = str(cfg.get("wled_preset_entity") or "").strip()
+        if explicit_ent:
+            preset_ents = [explicit_ent]
+        else:
+            preset_ents = (
+                list(companions.get("preset_selects") or [])
+                or list(companions.get("playlist_selects") or [])
+                or list(companions.get("scene_selects") or [])
+            )
+        preset_val = str(cfg.get("wled_preset") or "").strip()
+        if not preset_ents or not preset_val:
+            return False
+
+        applied_any = False
+        for pent in preset_ents:
+            try:
+                await self.hass.services.async_call(
+                    "select",
+                    "select_option",
+                    {ATTR_ENTITY_ID: pent, "option": preset_val},
+                    context=ctx,
+                )
+                applied_any = True
+            except Exception as err:
+                _LOGGER.warning(
+                    "PassableSmartLighting: Failed to apply WLED preset '%s' on '%s': %s.",
+                    preset_val,
+                    pent,
+                    err,
+                )
+        if not applied_any:
+            return False
+
+        try:
+            await self.hass.services.async_call(
+                "light",
+                "turn_on",
+                {ATTR_ENTITY_ID: light_id, "brightness_pct": brightness_pct},
+                context=ctx,
+            )
+        except Exception as err:
+            _LOGGER.warning(
+                "PassableSmartLighting: Failed to set brightness after preset '%s' on '%s': %s.",
+                preset_val,
+                light_id,
+                err,
+            )
+        return True
+
+    async def _async_apply_effect_to_light(
+        self, light_id: str, effect_name: str, cfg: Dict[str, Any], brightness_pct: int, ctx: Context
+    ) -> bool:
+        """Apply a firmware/WLED effect, palette, speed, and intensity across a light or WLED group."""
+        clean_eff = str(effect_name or "").strip()
+        if not clean_eff or clean_eff.lower() in ("none", "off"):
+            return False
+
+        companions = discover_light_companions(self.hass, light_id)
+        pal_val = str(cfg.get("wled_palette") or "").strip()
+        explicit_pal_ent = str(cfg.get("wled_palette_entity") or "").strip()
+        pal_ents = [explicit_pal_ent] if explicit_pal_ent else list(companions.get("palette_selects") or [])
+
+        if pal_val and pal_ents:
+            for pent in pal_ents:
+                try:
+                    await self.hass.services.async_call(
+                        "select",
+                        "select_option",
+                        {ATTR_ENTITY_ID: pent, "option": pal_val},
+                        context=ctx,
+                    )
+                except Exception as err:
+                    _LOGGER.debug(
+                        "PassableSmartLighting: Could not set palette '%s' on '%s': %s",
+                        pal_val,
+                        pent,
+                        err,
+                    )
+
+        svc_data: Dict[str, Any] = {
+            ATTR_ENTITY_ID: light_id,
+            "effect": clean_eff,
+            "brightness_pct": brightness_pct,
+        }
+        # Only pass RGB alongside effect when palette relies on primary color slots
+        raw_rgb = cfg.get("rgb_color")
+        palette_uses_primary = (
+            not pal_val
+            or pal_val.lower() == "default"
+            or pal_val.startswith("*")
+            or bool(cfg.get("use_effect_rgb"))
+        )
+        if (
+            palette_uses_primary
+            and isinstance(raw_rgb, (list, tuple))
+            and len(raw_rgb) >= 3
+            and (companions.get("is_wled") or bool(cfg.get("use_effect_rgb")))
+        ):
+            svc_data["rgb_color"] = [int(raw_rgb[0]), int(raw_rgb[1]), int(raw_rgb[2])]
+
+        try:
+            await self.hass.services.async_call(
+                "light",
+                "turn_on",
+                svc_data,
+                context=ctx,
+            )
+        except Exception as err:
+            _LOGGER.warning(
+                "PassableSmartLighting: Failed to apply effect '%s' to '%s': %s",
+                clean_eff,
+                light_id,
+                err,
+            )
+            return False
+
+        for num_key, comp_key in (
+            ("effect_speed", "speed_numbers"),
+            ("effect_intensity", "intensity_numbers"),
+        ):
+            num_ents = companions.get(comp_key) or []
+            if cfg.get(num_key) is not None and num_ents:
+                for nent in num_ents:
+                    try:
+                        await self.hass.services.async_call(
+                            "number",
+                            "set_value",
+                            {ATTR_ENTITY_ID: nent, "value": float(cfg[num_key])},
+                            context=ctx,
+                        )
+                    except Exception:
+                        pass
+
+        _LOGGER.debug(
+            "PassableSmartLighting: Applied effect '%s' (palette='%s') to '%s'.",
+            clean_eff,
+            pal_val or "default",
+            light_id,
+        )
+        return True
+
+    async def async_apply_wled_theme(
+        self, light_id: str, theme_cfg: Dict[str, Any], context: Optional[Context] = None
+    ) -> Dict[str, Any]:
+        """Immediately apply a WLED animation, preset, warm white, or RGB look to a light or WLED group."""
+        ctx = context or Context()
+        self.engine.register_engine_context(ctx.id, ttl_sec=30.0)
+
+        mode = str(theme_cfg.get("light_mode") or LIGHT_MODE_EFFECT).strip()
+        brightness_pct = max(1, min(100, int(theme_cfg.get("brightness_pct", 100))))
+
+        if mode == LIGHT_MODE_OFF:
+            await self.hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: light_id}, context=ctx)
+            return {"success": True, "light_id": light_id, "light_mode": mode}
+
+        if mode == LIGHT_MODE_WLED_PRESET:
+            ok = await self._async_apply_wled_preset_to_light(light_id, theme_cfg, brightness_pct, ctx)
+            return {"success": ok, "light_id": light_id, "light_mode": mode}
+
+        if mode == LIGHT_MODE_EFFECT and str(theme_cfg.get("effect") or "").strip().lower() not in ("", "solid", "none", "off"):
+            ok = await self._async_apply_effect_to_light(
+                light_id, str(theme_cfg.get("effect") or ""), theme_cfg, brightness_pct, ctx
+            )
+            return {"success": ok, "light_id": light_id, "light_mode": mode}
+
+        if mode == LIGHT_MODE_COLOR_TEMP or (
+            mode == LIGHT_MODE_EFFECT and str(theme_cfg.get("effect") or "").strip().lower() == "solid" and theme_cfg.get("color_temp_kelvin")
+        ):
+            kelvin = int(theme_cfg.get("color_temp_kelvin", 2700))
+            await self._async_reset_wled_palette_if_needed(light_id, ctx)
+            svc_data: Dict[str, Any] = {
+                ATTR_ENTITY_ID: light_id,
+                "brightness_pct": brightness_pct,
+            }
+            self._inject_solid_reset_if_needed(light_id, svc_data)
+            clamped_k = clamp_kelvin_for_entity(self.hass, light_id, kelvin)
+            if clamped_k is not None:
+                svc_data["color_temp_kelvin"] = clamped_k
+            await self.hass.services.async_call("light", "turn_on", svc_data, context=ctx)
+            return {"success": True, "light_id": light_id, "light_mode": LIGHT_MODE_COLOR_TEMP}
+
+        rgb = theme_cfg.get("rgb_color") or [255, 209, 163]
+        await self._async_reset_wled_palette_if_needed(light_id, ctx)
+        svc_data = {
+            ATTR_ENTITY_ID: light_id,
+            "rgb_color": [int(rgb[0]), int(rgb[1]), int(rgb[2])],
+            "brightness_pct": brightness_pct,
+        }
+        self._inject_solid_reset_if_needed(light_id, svc_data)
+        await self.hass.services.async_call("light", "turn_on", svc_data, context=ctx)
+        return {"success": True, "light_id": light_id, "light_mode": LIGHT_MODE_RGB}
 
     async def _async_turn_on_exterior_baseline(
         self, lights: Optional[List[str]] = None, context: Optional[Context] = None
     ) -> None:
-        """Actuate participating exterior lights with baseline warm white (e.g. 2000K)."""
-        target_lights = lights or self.resolve_exterior_lights()
-        if not target_lights:
+        """Actuate participating exterior lights with global baseline warm white and optional per-light overrides."""
+        raw_lights = list(lights or self.resolve_exterior_lights())
+        if not raw_lights:
             return
 
         ctx = context or Context()
@@ -1006,15 +1377,36 @@ class HolidayLightingCoordinator:
         brightness_pct = int(
             self.store.options.get(CONF_EXTERIOR_BASELINE_BRIGHTNESS_PCT, DEFAULT_EXTERIOR_BASELINE_BRIGHTNESS_PCT)
         )
+        raw_overrides = self.store.options.get(CONF_EXTERIOR_BASELINE_OVERRIDES)
+        overrides: Dict[str, Dict[str, Any]] = raw_overrides if isinstance(raw_overrides, dict) else {}
+
+        active_override_keys = {
+            str(k).strip()
+            for k, v in overrides.items()
+            if isinstance(k, str)
+            and k.strip()
+            and isinstance(v, dict)
+            and v.get("light_mode", LIGHT_MODE_DEFAULT) != LIGHT_MODE_DEFAULT
+        }
+        expanded_lights: List[str] = []
+        for lid in raw_lights:
+            members = get_light_members(self.hass, lid)
+            if len(members) > 1 and lid not in active_override_keys and any(m in active_override_keys for m in members):
+                for m in members:
+                    if m not in expanded_lights:
+                        expanded_lights.append(m)
+            elif lid not in expanded_lights:
+                expanded_lights.append(lid)
 
         _LOGGER.info(
-            "PassableSmartLighting: Actuating exterior baseline (Kelvin=%d, Brightness=%d%%) across %d light(s).",
+            "PassableSmartLighting: Actuating exterior baseline (Kelvin=%d, Brightness=%d%%, %d override(s)) across %d light(s).",
             kelvin,
             brightness_pct,
-            len(target_lights),
+            len(active_override_keys),
+            len(expanded_lights),
         )
 
-        for light_id in target_lights:
+        for light_id in expanded_lights:
             if self.store.options.get(CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION, True):
                 if self.engine.is_simulating_presence(light_id):
                     _LOGGER.debug(
@@ -1024,6 +1416,21 @@ class HolidayLightingCoordinator:
                     continue
 
             self._active_lights.add(light_id)
+            ov = overrides.get(light_id) if isinstance(overrides.get(light_id), dict) else None
+            ov_mode = str(ov.get("light_mode", LIGHT_MODE_DEFAULT)).strip() if ov else LIGHT_MODE_DEFAULT
+
+            if ov and ov_mode != LIGHT_MODE_DEFAULT:
+                try:
+                    await self.async_apply_wled_theme(light_id, ov, context=ctx)
+                except Exception as err:
+                    _LOGGER.error(
+                        "PassableSmartLighting: Failed to apply exterior baseline override on '%s': %s",
+                        light_id,
+                        err,
+                    )
+                continue
+
+            await self._async_reset_wled_palette_if_needed(light_id, ctx)
             svc_data: Dict[str, Any] = {
                 ATTR_ENTITY_ID: light_id,
                 "brightness_pct": brightness_pct,
@@ -1245,46 +1652,13 @@ class HolidayLightingCoordinator:
                             err,
                         )
 
-            # Mode 1C: WLED / Soffit Preset or Playlist (Lumary 3 WLED)
+            # Mode 1C: WLED / Soffit Preset or Playlist (single controller or WLED light group)
             if not success and mode == LIGHT_MODE_WLED_PRESET:
-                companions = discover_light_companions(self.hass, light_id)
-                preset_ent = (
-                    str(eff_cfg.get("wled_preset_entity") or "").strip()
-                    or companions.get("preset_select")
-                    or companions.get("playlist_select")
-                    or companions.get("scene_select")
+                success = await self._async_apply_wled_preset_to_light(
+                    light_id, eff_cfg, brightness_pct, ctx
                 )
-                preset_val = str(eff_cfg.get("wled_preset") or "").strip()
-                if preset_ent and preset_val:
-                    try:
-                        await self.hass.services.async_call(
-                            "select",
-                            "select_option",
-                            {ATTR_ENTITY_ID: preset_ent, "option": preset_val},
-                            context=ctx,
-                        )
-                        await self.hass.services.async_call(
-                            "light",
-                            "turn_on",
-                            {ATTR_ENTITY_ID: light_id, "brightness_pct": brightness_pct},
-                            context=ctx,
-                        )
-                        success = True
-                        _LOGGER.debug(
-                            "PassableSmartLighting: Applied WLED preset '%s' via '%s' on '%s'.",
-                            preset_val,
-                            preset_ent,
-                            light_id,
-                        )
-                    except Exception as err:
-                        _LOGGER.warning(
-                            "PassableSmartLighting: Failed to apply WLED preset '%s' on '%s': %s. Falling back.",
-                            preset_val,
-                            light_id,
-                            err,
-                        )
 
-            # Mode 2: Hardware Bulb / WLED Firmware Effect (e.g. fire, candle, prism)
+            # Mode 2: Hardware Bulb / WLED Firmware Effect (e.g. Twinklefox, Fire 2012, fire, candle)
             if not success and (
                 mode == LIGHT_MODE_EFFECT
                 or (mode == LIGHT_MODE_HUE_SCENE and eff_cfg.get("fallback_effect"))
@@ -1293,54 +1667,15 @@ class HolidayLightingCoordinator:
                 if not effect_name and mode == LIGHT_MODE_EFFECT:
                     effect_name = eff_cfg.get("fallback_effect")
                 if effect_name and str(effect_name).strip().lower() not in ("none", "off", ""):
-                    companions = discover_light_companions(self.hass, light_id)
-                    pal_val = str(eff_cfg.get("wled_palette") or "").strip()
-                    pal_ent = str(eff_cfg.get("wled_palette_entity") or "").strip() or companions.get("palette_select")
-                    if pal_ent and pal_val:
-                        try:
-                            await self.hass.services.async_call(
-                                "select",
-                                "select_option",
-                                {ATTR_ENTITY_ID: pal_ent, "option": pal_val},
-                                context=ctx,
-                            )
-                        except Exception as err:
-                            _LOGGER.debug("PassableSmartLighting: Could not set palette '%s' on '%s': %s", pal_val, pal_ent, err)
-                    try:
-                        await self.hass.services.async_call(
-                            "light",
-                            "turn_on",
-                            {
-                                ATTR_ENTITY_ID: light_id,
-                                "effect": str(effect_name).strip(),
-                                "brightness_pct": brightness_pct,
-                            },
-                            context=ctx,
-                        )
-                        for num_key, comp_key in (
-                            ("effect_speed", "speed_number"),
-                            ("effect_intensity", "intensity_number"),
-                        ):
-                            num_ent = companions.get(comp_key)
-                            if eff_cfg.get(num_key) is not None and num_ent:
-                                try:
-                                    await self.hass.services.async_call(
-                                        "number",
-                                        "set_value",
-                                        {ATTR_ENTITY_ID: num_ent, "value": float(eff_cfg[num_key])},
-                                        context=ctx,
-                                    )
-                                except Exception:
-                                    pass
-                        success = True
-                        _LOGGER.debug("PassableSmartLighting: Applied effect '%s' to '%s'.", effect_name, light_id)
-                    except Exception as err:
-                        _LOGGER.warning("PassableSmartLighting: Failed to apply effect '%s' to '%s': %s", effect_name, light_id, err)
+                    success = await self._async_apply_effect_to_light(
+                        light_id, str(effect_name).strip(), eff_cfg, brightness_pct, ctx
+                    )
 
             # Mode 3: Color Temp (Kelvin)
             if not success and mode == LIGHT_MODE_COLOR_TEMP:
                 kelvin = int(eff_cfg.get("color_temp_kelvin", 2000))
                 clamped_k = clamp_kelvin_for_entity(self.hass, light_id, kelvin)
+                await self._async_reset_wled_palette_if_needed(light_id, ctx)
                 svc_data: Dict[str, Any] = {
                     ATTR_ENTITY_ID: light_id,
                     "brightness_pct": brightness_pct,
@@ -1362,6 +1697,7 @@ class HolidayLightingCoordinator:
             # Mode 4: Standard RGB Color (Default fallback)
             if not success:
                 rgb = eff_cfg.get("rgb_color", [255, 209, 163])
+                await self._async_reset_wled_palette_if_needed(light_id, ctx)
                 svc_data = {
                     ATTR_ENTITY_ID: light_id,
                     "rgb_color": rgb,

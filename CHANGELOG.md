@@ -2,6 +2,18 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.18.0] - 2026-12-13
+
+### Added
+- **WLED Permanent Outdoor Lights & Group Companion Support**: `discover_light_companions()`, `build_light_capabilities_map()`, and holiday/baseline actuation now expand HA Light Groups via `get_light_members()`, fanning out WLED color palettes, presets, effect speed, effect intensity, and `Solid` / `Default` palette resets across every underlying WLED controller.
+- **Curated WLED Holiday & Architectural Theme Library**: Added 22 curated WLED themes covering Christmas, Halloween, Thanksgiving, New Year's Eve, July 4th, Memorial Day, Labor Day, Valentine's Day, St. Patrick's Day, and Everyday Architectural Warm White.
+- **WLED Studio Control Tray in `passable-lighting-card`**: Expanding `✨ WLED` on any WLED light or WLED light group reveals 1-tap Holiday & Architectural Theme chips, quick Kelvin presets (`2200K`–`4000K` + `Solid`), searchable pickers for all 200+ firmware animations and 70+ color palettes, device presets/playlists, live Speed & Intensity sliders, and UDP Sync status badges.
+- **In-Card Exterior & Holiday Settings Editor + Per-Light Non-Holiday Baselines**: Added `passable_smart_light_engine/update_holiday_options` and `passable_smart_light_engine/apply_wled_theme` WebSocket APIs plus a full **Settings** view inside the **Holiday & Ext** tab to configure Exterior Dusk-to-Dawn lights, default Holiday lights, decoration plugs, schedules, and independent per-light non-holiday baselines (e.g., architectural 2700K glow on permanent outdoor lights separate from Front Porch).
+
+### Fixed
+- **WLED `"Solid"` Effect Handling**: Treated WLED `"Solid"` as the static/off effect in live light rows so WLED fixtures no longer display a false active-effect warning chip and cleanly reset animations back to static white/color.
+- **Holiday Editor Truncation & Speed/Intensity Persistence**: Replaced truncated 24-effect / 16-palette chip lists with searchable pickers, added a `Test Live on Fixture` preview button, and preserved `effect_speed` and `effect_intensity` in `_serialize_holiday()`.
+
 ## [2.17.1] - 2026-12-07
 
 ### Fixed

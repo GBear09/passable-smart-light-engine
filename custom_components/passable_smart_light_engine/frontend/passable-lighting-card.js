@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.17.1";
+const CARD_VERSION = "2.18.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -52,6 +52,208 @@ const RESET_TYPE_OPTIONS = [
   { value: "room_curves", label: "Lux Yield Curves" },
   { value: "media_prefs", label: "Media Presets" },
   { value: "late_night_prefs", label: "Late Night Presets" },
+];
+
+const CURATED_WLED_EFFECTS = [
+  "Twinklefox",
+  "Fire 2012",
+  "Candle Multi",
+  "Colorwaves",
+  "Fireworks Starburst",
+  "Fireworks 1D",
+  "Chase 2",
+  "Chase 3",
+  "Halloween Eyes",
+  "Dancing Shadows",
+  "Lightning",
+  "Heartbeat",
+  "Glitter",
+  "Solid Glitter",
+  "Sparkle+",
+  "Rainbow",
+  "Breathe",
+  "Shimmer",
+  "Candle",
+  "Fairy",
+  "Fairytwinkle",
+  "Colortwinkles",
+  "Meteor",
+  "Aurora",
+  "Pacifica",
+];
+
+const CURATED_WLED_PALETTES = [
+  "Default",
+  "C9 New",
+  "C9",
+  "Jul",
+  "Candy2",
+  "Fire",
+  "Autumn",
+  "Lava",
+  "Orangery",
+  "Toxy Reaf",
+  "Sunset",
+  "Party",
+  "Yelblu Hot",
+  "Red & Blue",
+  "Rewhi",
+  "Pink Candy",
+  "Sakura",
+  "Magenta",
+  "Forest",
+  "Rivendell",
+  "Rainbow",
+  "Aurora",
+  "Pastel",
+  "* Color 1",
+  "* Colors 1&2",
+  "* Color Gradient",
+];
+
+const DEFAULT_WLED_HOLIDAY_THEMES = [
+  {
+    id: "christmas_c9_twinkle",
+    name: "Christmas C9 Twinkle",
+    holiday_ids: ["christmas"],
+    icon: "mdi:pine-tree",
+    swatch: "#2e7d32",
+    light_mode: "effect",
+    effect: "Twinklefox",
+    wled_palette: "C9 New",
+    effect_speed: 95,
+    effect_intensity: 165,
+    brightness_pct: 100,
+  },
+  {
+    id: "christmas_jul_chase",
+    name: "Christmas Red & Green Chase",
+    holiday_ids: ["christmas"],
+    icon: "mdi:string-lights",
+    swatch: "#c62828",
+    light_mode: "effect",
+    effect: "Chase 2",
+    wled_palette: "Jul",
+    effect_speed: 85,
+    effect_intensity: 150,
+    brightness_pct: 100,
+  },
+  {
+    id: "halloween_fire",
+    name: "Halloween Spooky Fire",
+    holiday_ids: ["halloween"],
+    icon: "mdi:fire",
+    swatch: "#e65100",
+    light_mode: "effect",
+    effect: "Fire 2012",
+    wled_palette: "Fire",
+    effect_speed: 120,
+    effect_intensity: 180,
+    brightness_pct: 100,
+  },
+  {
+    id: "halloween_eyes",
+    name: "Halloween Eyes",
+    holiday_ids: ["halloween"],
+    icon: "mdi:ghost",
+    swatch: "#6a1b9a",
+    light_mode: "effect",
+    effect: "Halloween Eyes",
+    wled_palette: "Autumn",
+    effect_speed: 110,
+    effect_intensity: 165,
+    brightness_pct: 100,
+  },
+  {
+    id: "thanksgiving_autumn_candle",
+    name: "Autumn Harvest Candle",
+    holiday_ids: ["thanksgiving"],
+    icon: "mdi:turkey",
+    swatch: "#bf360c",
+    light_mode: "effect",
+    effect: "Candle Multi",
+    wled_palette: "Autumn",
+    effect_speed: 90,
+    effect_intensity: 150,
+    brightness_pct: 95,
+  },
+  {
+    id: "nye_fireworks_party",
+    name: "NYE Fireworks Burst",
+    holiday_ids: ["new_years_eve"],
+    icon: "mdi:firework",
+    swatch: "#f9a825",
+    light_mode: "effect",
+    effect: "Fireworks Starburst",
+    wled_palette: "Party",
+    effect_speed: 140,
+    effect_intensity: 190,
+    brightness_pct: 100,
+  },
+  {
+    id: "july4_fireworks",
+    name: "Patriotic Fireworks",
+    holiday_ids: ["july_4th"],
+    icon: "mdi:firework",
+    swatch: "#1565c0",
+    light_mode: "effect",
+    effect: "Fireworks Starburst",
+    wled_palette: "Red & Blue",
+    effect_speed: 140,
+    effect_intensity: 195,
+    brightness_pct: 100,
+  },
+  {
+    id: "memorial_day_waves",
+    name: "Patriotic Tribute Waves",
+    holiday_ids: ["memorial_day", "labor_day"],
+    icon: "mdi:flag-variant",
+    swatch: "#1a3a6e",
+    light_mode: "effect",
+    effect: "Colorwaves",
+    wled_palette: "Red & Blue",
+    effect_speed: 75,
+    effect_intensity: 145,
+    brightness_pct: 100,
+  },
+  {
+    id: "valentines_heartbeat",
+    name: "Valentine's Heartbeat",
+    holiday_ids: ["valentines_day"],
+    icon: "mdi:heart-multiple",
+    swatch: "#ad1457",
+    light_mode: "effect",
+    effect: "Heartbeat",
+    wled_palette: "Pink Candy",
+    effect_speed: 95,
+    effect_intensity: 165,
+    brightness_pct: 95,
+  },
+  {
+    id: "st_patricks_emerald",
+    name: "Emerald Clover Waves",
+    holiday_ids: ["st_patricks_day"],
+    icon: "mdi:clover",
+    swatch: "#2e7d32",
+    light_mode: "effect",
+    effect: "Colorwaves",
+    wled_palette: "Forest",
+    effect_speed: 95,
+    effect_intensity: 160,
+    brightness_pct: 100,
+  },
+  {
+    id: "architectural_warm_white",
+    name: "Architectural Warm White",
+    holiday_ids: ["everyday"],
+    icon: "mdi:home-lightbulb-outline",
+    swatch: "#ffb74d",
+    light_mode: "color_temp",
+    effect: "Solid",
+    wled_palette: "Default",
+    color_temp_kelvin: 2700,
+    brightness_pct: 65,
+  },
 ];
 
 const STATS_SERIES_COLORS = [
@@ -179,6 +381,14 @@ class PassableLightingCard extends LitElement {
       _holidayConfigError: { state: true },
       _confirmDeleteHoliday: { state: true },
       _holidayPickerSearch: { state: true },
+      _wledEffectSearch: { state: true },
+      _wledPaletteSearch: { state: true },
+      _showAllWledThemes: { state: true },
+      _editingExteriorSettings: { state: true },
+      _exteriorSettingsDraft: { state: true },
+      _expandedBaselineOverride: { state: true },
+      _savingExteriorSettings: { state: true },
+      _exteriorSettingsError: { state: true },
     };
   }
 
@@ -231,6 +441,14 @@ class PassableLightingCard extends LitElement {
     this._holidayConfigError = null;
     this._confirmDeleteHoliday = false;
     this._holidayPickerSearch = "";
+    this._wledEffectSearch = {};
+    this._wledPaletteSearch = {};
+    this._showAllWledThemes = {};
+    this._editingExteriorSettings = false;
+    this._exteriorSettingsDraft = null;
+    this._expandedBaselineOverride = null;
+    this._savingExteriorSettings = false;
+    this._exteriorSettingsError = null;
     this._countdownInterval = null;
     this._closeModalTimer = null;
     this._toastTimer = null;
@@ -421,6 +639,18 @@ class PassableLightingCard extends LitElement {
       (wsHoliday.active_decorations || []).forEach((id) => id && watched.add(id));
       (wsHoliday.participating_lights || []).forEach((id) => id && watched.add(id));
       (wsHoliday.exterior_lights || []).forEach((id) => id && watched.add(id));
+      Object.values(wsHoliday.light_capabilities || {}).forEach((cap) => {
+        if (!cap || typeof cap !== "object") return;
+        [
+          ...(cap.palette_selects || (cap.palette_select ? [cap.palette_select] : [])),
+          ...(cap.preset_selects || (cap.preset_select ? [cap.preset_select] : [])),
+          ...(cap.playlist_selects || (cap.playlist_select ? [cap.playlist_select] : [])),
+          ...(cap.speed_numbers || (cap.speed_number ? [cap.speed_number] : [])),
+          ...(cap.intensity_numbers || (cap.intensity_number ? [cap.intensity_number] : [])),
+          ...(cap.sync_send_switches || []),
+          ...(cap.sync_receive_switches || []),
+        ].forEach((id) => id && watched.add(id));
+      });
     }
     [
       newStates["sensor.active_holiday"]?.attributes?.active_decorations,
@@ -942,7 +1172,7 @@ class PassableLightingCard extends LitElement {
     for (const item of rawList) {
       if (typeof item !== "string") continue;
       const clean = item.trim();
-      if (!clean || ["off", "none"].includes(clean.toLowerCase())) continue;
+      if (!clean || ["off", "none", "solid"].includes(clean.toLowerCase())) continue;
       if (!seen.has(clean)) {
         seen.add(clean);
         effects.push(clean);
@@ -954,12 +1184,155 @@ class PassableLightingCard extends LitElement {
   _getLightEffectOffValue(entityId) {
     const rawList = this.hass?.states?.[entityId]?.attributes?.effect_list;
     if (Array.isArray(rawList)) {
+      const solidMatch = rawList.find(
+        (item) => typeof item === "string" && item.trim().toLowerCase() === "solid"
+      );
+      if (solidMatch) return solidMatch.trim();
       const match = rawList.find(
         (item) => typeof item === "string" && ["off", "none"].includes(item.trim().toLowerCase())
       );
       if (match) return match.trim();
     }
     return "off";
+  }
+
+  _getWledCapabilities(entityId) {
+    if (!entityId) return null;
+    const capMap = this._wsData?.holiday_exterior?.light_capabilities || {};
+    if (capMap[entityId]) return capMap[entityId];
+    const states = this.hass?.states || {};
+    const st = states[entityId];
+    const members = Array.isArray(st?.attributes?.entity_id) ? st.attributes.entity_id : [];
+    if (members.length > 1) {
+      const memberCaps = members.map((m) => capMap[m]).filter(Boolean);
+      if (memberCaps.length > 0) {
+        const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+        const paletteSelects = uniq(memberCaps.flatMap((c) => c.palette_selects || (c.palette_select ? [c.palette_select] : [])));
+        const presetSelects = uniq(memberCaps.flatMap((c) => c.preset_selects || (c.preset_select ? [c.preset_select] : [])));
+        const playlistSelects = uniq(memberCaps.flatMap((c) => c.playlist_selects || (c.playlist_select ? [c.playlist_select] : [])));
+        const speedNumbers = uniq(memberCaps.flatMap((c) => c.speed_numbers || (c.speed_number ? [c.speed_number] : [])));
+        const intensityNumbers = uniq(memberCaps.flatMap((c) => c.intensity_numbers || (c.intensity_number ? [c.intensity_number] : [])));
+        const syncSendSwitches = uniq(memberCaps.flatMap((c) => c.sync_send_switches || []));
+        const syncReceiveSwitches = uniq(memberCaps.flatMap((c) => c.sync_receive_switches || []));
+        return {
+          effects: uniq(memberCaps.flatMap((c) => c.effects || [])),
+          presets: uniq(memberCaps.flatMap((c) => c.presets || [])),
+          palettes: uniq(memberCaps.flatMap((c) => c.palettes || [])),
+          preset_select: presetSelects[0] || null,
+          playlist_select: playlistSelects[0] || null,
+          palette_select: paletteSelects[0] || null,
+          speed_number: speedNumbers[0] || null,
+          intensity_number: intensityNumbers[0] || null,
+          preset_selects: presetSelects,
+          playlist_selects: playlistSelects,
+          palette_selects: paletteSelects,
+          speed_numbers: speedNumbers,
+          intensity_numbers: intensityNumbers,
+          sync_send_switches: syncSendSwitches,
+          sync_receive_switches: syncReceiveSwitches,
+          is_wled: memberCaps.some((c) => c.is_wled || c.palette_select),
+          is_group: true,
+          members,
+        };
+      }
+    }
+    const rawEff = Array.isArray(st?.attributes?.effect_list) ? st.attributes.effect_list : [];
+    const hasSolid = rawEff.some((e) => String(e || "").trim().toLowerCase() === "solid");
+    if (!hasSolid && rawEff.length <= 20) return null;
+    const baseSlug = entityId.replace(/^light\./, "");
+    const palId = states[`select.${baseSlug}_color_palette`] ? `select.${baseSlug}_color_palette` : null;
+    const preId = states[`select.${baseSlug}_preset`] ? `select.${baseSlug}_preset` : null;
+    const plyId = states[`select.${baseSlug}_playlist`] ? `select.${baseSlug}_playlist` : null;
+    const spdId = states[`number.${baseSlug}_speed`] ? `number.${baseSlug}_speed` : null;
+    const intId = states[`number.${baseSlug}_intensity`] ? `number.${baseSlug}_intensity` : null;
+    const syncS = states[`switch.${baseSlug}_sync_send`] ? `switch.${baseSlug}_sync_send` : null;
+    const syncR = states[`switch.${baseSlug}_sync_receive`] ? `switch.${baseSlug}_sync_receive` : null;
+    return {
+      effects: rawEff.filter((e) => e && !["none", "off"].includes(String(e).toLowerCase())),
+      presets: [
+        ...(Array.isArray(states[preId]?.attributes?.options) ? states[preId].attributes.options : []),
+        ...(Array.isArray(states[plyId]?.attributes?.options) ? states[plyId].attributes.options : []),
+      ],
+      palettes: Array.isArray(states[palId]?.attributes?.options) ? states[palId].attributes.options : [],
+      preset_select: preId,
+      playlist_select: plyId,
+      palette_select: palId,
+      speed_number: spdId,
+      intensity_number: intId,
+      preset_selects: preId ? [preId] : [],
+      playlist_selects: plyId ? [plyId] : [],
+      palette_selects: palId ? [palId] : [],
+      speed_numbers: spdId ? [spdId] : [],
+      intensity_numbers: intId ? [intId] : [],
+      sync_send_switches: syncS ? [syncS] : [],
+      sync_receive_switches: syncR ? [syncR] : [],
+      is_wled: Boolean(palId || preId || spdId || intId || rawEff.length > 20),
+      is_group: members.length > 1,
+      members: members.length > 1 ? members : [entityId],
+    };
+  }
+
+  _isWledLight(entityId) {
+    const caps = this._getWledCapabilities(entityId);
+    return Boolean(
+      caps && (caps.is_wled || caps.palette_select || (Array.isArray(caps.effects) && caps.effects.length > 20))
+    );
+  }
+
+  _getWledHolidayThemes() {
+    const wsThemes = this._wsData?.holiday_exterior?.wled_holiday_themes;
+    return Array.isArray(wsThemes) && wsThemes.length > 0 ? wsThemes : DEFAULT_WLED_HOLIDAY_THEMES;
+  }
+
+  _getWledActivePalette(caps) {
+    const palEnt = caps?.palette_select || caps?.palette_selects?.[0];
+    if (!palEnt) return "";
+    const st = this.hass?.states?.[palEnt]?.state;
+    if (!st || st === "unknown" || st === "unavailable") return "";
+    return String(st).trim();
+  }
+
+  _getWledNumericVal(caps, kind, fallback = 128) {
+    const entId =
+      kind === "speed"
+        ? caps?.speed_number || caps?.speed_numbers?.[0]
+        : caps?.intensity_number || caps?.intensity_numbers?.[0];
+    if (!entId) return fallback;
+    const dragKey = `wled_${kind}_${entId}`;
+    if (this._draggingSliders?.[dragKey] !== undefined) {
+      return this._draggingSliders[dragKey];
+    }
+    const raw = Number(this.hass?.states?.[entId]?.state);
+    return Number.isFinite(raw) ? Math.round(raw) : fallback;
+  }
+
+  _filterWledOptions(allOptions, curatedOrder, queryStr = "", maxDefault = 14) {
+    const cleanAll = Array.isArray(allOptions)
+      ? allOptions.filter((x) => x && !["none", "off", "solid"].includes(String(x).trim().toLowerCase()))
+      : [];
+    const q = String(queryStr || "").trim().toLowerCase();
+    if (q) {
+      return cleanAll.filter((x) => String(x).toLowerCase().includes(q));
+    }
+    const availByLower = new Map();
+    cleanAll.forEach((x) => availByLower.set(String(x).toLowerCase(), x));
+    const prioritized = [];
+    const seen = new Set();
+    for (const c of curatedOrder) {
+      const match = availByLower.get(String(c).toLowerCase());
+      if (match && !seen.has(match)) {
+        seen.add(match);
+        prioritized.push(match);
+      }
+    }
+    for (const x of cleanAll) {
+      if (prioritized.length >= maxDefault) break;
+      if (!seen.has(x)) {
+        seen.add(x);
+        prioritized.push(x);
+      }
+    }
+    return prioritized;
   }
 
   _getAreaNameForLight(entityId) {
@@ -1301,8 +1674,154 @@ class PassableLightingCard extends LitElement {
     });
     this._showToast(
       isOff
-        ? `Cleared effect on ${this._getLightName(entityId)}`
+        ? `Reset ${this._getLightName(entityId)} to ${offVal}`
         : `${this._formatEffectLabel(effectVal, false)} on ${this._getLightName(entityId)}`
+    );
+  }
+
+  async _applyWledThemeLive(entityId, themeObj, ev = null) {
+    if (ev) ev.stopPropagation();
+    if (!this.hass || !entityId || !themeObj) return;
+    this._fireHaptic("light");
+    const label = themeObj.name || themeObj.effect || (themeObj.color_temp_kelvin ? `${themeObj.color_temp_kelvin}K` : "WLED theme");
+    try {
+      const payload = {
+        type: `${ENGINE_DOMAIN}/apply_wled_theme`,
+        entity_id: entityId,
+      };
+      if (themeObj.id) {
+        payload.theme_id = themeObj.id;
+      } else {
+        [
+          "light_mode",
+          "effect",
+          "wled_palette",
+          "wled_palette_entity",
+          "wled_preset",
+          "wled_preset_entity",
+          "effect_speed",
+          "effect_intensity",
+          "brightness_pct",
+          "color_temp_kelvin",
+          "rgb_color",
+        ].forEach((k) => {
+          if (themeObj[k] !== undefined && themeObj[k] !== null && themeObj[k] !== "") {
+            payload[k] = themeObj[k];
+          }
+        });
+      }
+      await this.hass.callWS(payload);
+      this._showToast(`${label} on ${this._getLightName(entityId)}`);
+    } catch (_err) {
+      // Fallback to direct HA service calls if WS command is unavailable
+      const caps = this._getWledCapabilities(entityId) || {};
+      const palEnts = caps.palette_selects || (caps.palette_select ? [caps.palette_select] : []);
+      if (themeObj.light_mode === "color_temp") {
+        for (const pe of palEnts) {
+          this.hass.callService("select", "select_option", { entity_id: pe, option: "Default" });
+        }
+        this.hass.callService("light", "turn_on", {
+          entity_id: entityId,
+          effect: this._getLightEffectOffValue(entityId),
+          color_temp_kelvin: Number(themeObj.color_temp_kelvin || 2700),
+          brightness_pct: Number(themeObj.brightness_pct ?? 100),
+        });
+      } else if (themeObj.light_mode === "wled_preset" && themeObj.wled_preset) {
+        const preEnts = caps.preset_selects || (caps.preset_select ? [caps.preset_select] : []);
+        for (const pe of preEnts) {
+          this.hass.callService("select", "select_option", { entity_id: pe, option: themeObj.wled_preset });
+        }
+        this.hass.callService("light", "turn_on", {
+          entity_id: entityId,
+          brightness_pct: Number(themeObj.brightness_pct ?? 100),
+        });
+      } else if (themeObj.effect) {
+        if (themeObj.wled_palette) {
+          for (const pe of palEnts) {
+            this.hass.callService("select", "select_option", { entity_id: pe, option: themeObj.wled_palette });
+          }
+        }
+        this.hass.callService("light", "turn_on", {
+          entity_id: entityId,
+          effect: themeObj.effect,
+          brightness_pct: Number(themeObj.brightness_pct ?? 100),
+        });
+        if (themeObj.effect_speed != null) {
+          (caps.speed_numbers || []).forEach((ne) =>
+            this.hass.callService("number", "set_value", { entity_id: ne, value: Number(themeObj.effect_speed) })
+          );
+        }
+        if (themeObj.effect_intensity != null) {
+          (caps.intensity_numbers || []).forEach((ne) =>
+            this.hass.callService("number", "set_value", { entity_id: ne, value: Number(themeObj.effect_intensity) })
+          );
+        }
+      }
+      this._showToast(`${label} on ${this._getLightName(entityId)}`);
+    }
+  }
+
+  _setWledPalette(entityId, paletteVal, ev = null) {
+    if (ev) ev.stopPropagation();
+    if (!this.hass || !entityId || !paletteVal) return;
+    this._fireHaptic("light");
+    const caps = this._getWledCapabilities(entityId) || {};
+    const palEnts = caps.palette_selects || (caps.palette_select ? [caps.palette_select] : []);
+    palEnts.forEach((pe) => {
+      this.hass.callService("select", "select_option", { entity_id: pe, option: paletteVal });
+    });
+    this._showToast(`Palette: ${paletteVal}`);
+  }
+
+  _setWledPreset(entityId, presetVal, ev = null) {
+    if (ev) ev.stopPropagation();
+    if (!this.hass || !entityId || !presetVal) return;
+    this._fireHaptic("light");
+    const caps = this._getWledCapabilities(entityId) || {};
+    const preEnts =
+      (caps.preset_selects?.length ? caps.preset_selects : null) ||
+      (caps.playlist_selects?.length ? caps.playlist_selects : null) ||
+      (caps.preset_select ? [caps.preset_select] : []);
+    preEnts.forEach((pe) => {
+      this.hass.callService("select", "select_option", { entity_id: pe, option: presetVal });
+    });
+    this._showToast(`Preset: ${presetVal}`);
+  }
+
+  _onWledNumberSlider(entityId, kind, val, commit = false) {
+    const caps = this._getWledCapabilities(entityId) || {};
+    const numEnts =
+      kind === "speed"
+        ? caps.speed_numbers || (caps.speed_number ? [caps.speed_number] : [])
+        : caps.intensity_numbers || (caps.intensity_number ? [caps.intensity_number] : []);
+    if (!numEnts.length) return;
+    const primary = numEnts[0];
+    const dragKey = `wled_${kind}_${primary}`;
+    const numVal = Math.max(0, Math.min(255, Math.round(Number(val) || 0)));
+    if (!commit) {
+      this._draggingSliders = { ...this._draggingSliders, [dragKey]: numVal };
+      return;
+    }
+    const nextDrag = { ...this._draggingSliders };
+    delete nextDrag[dragKey];
+    this._draggingSliders = nextDrag;
+    numEnts.forEach((ne) => {
+      this.hass.callService("number", "set_value", { entity_id: ne, value: numVal });
+    });
+  }
+
+  _setWledWarmWhite(entityId, kelvin, ev = null) {
+    if (ev) ev.stopPropagation();
+    const currPct = this._getLightPct(entityId) || 70;
+    this._applyWledThemeLive(
+      entityId,
+      {
+        name: `${kelvin}K Warm White`,
+        light_mode: "color_temp",
+        color_temp_kelvin: kelvin,
+        brightness_pct: currPct > 0 ? currPct : 70,
+      },
+      ev
     );
   }
 
@@ -1373,6 +1892,11 @@ class PassableLightingCard extends LitElement {
       this._holidayConfigError = null;
       this._confirmDeleteHoliday = false;
       this._holidayPickerSearch = "";
+      this._editingExteriorSettings = false;
+      this._exteriorSettingsDraft = null;
+      this._expandedBaselineOverride = null;
+      this._savingExteriorSettings = false;
+      this._exteriorSettingsError = null;
       this._detachOverlayScrollGuard();
       this._unlockBackgroundScroll();
       this._syncCountdownTimer();
@@ -2440,6 +2964,312 @@ class PassableLightingCard extends LitElement {
     `;
   }
 
+  _renderWledLiveTray(entityId, caps, currentEffect, hasActiveEffect, offEffectVal) {
+    const scopeKey = `live_${entityId}`;
+    const effQuery = this._wledEffectSearch?.[scopeKey] || "";
+    const palQuery = this._wledPaletteSearch?.[scopeKey] || "";
+    const themes = this._getWledHolidayThemes();
+    const showAllThemes = Boolean(this._showAllWledThemes?.[scopeKey]);
+    const activeHolidayId = this._wsData?.holiday_exterior?.active_holiday?.id || "";
+
+    // Surface current holiday + everyday + one per major holiday by default, or all on expand
+    const quickThemes = showAllThemes
+      ? themes
+      : (() => {
+          const picked = [];
+          const seenIds = new Set();
+          const pushTheme = (t) => {
+            if (t && !seenIds.has(t.id)) {
+              seenIds.add(t.id);
+              picked.push(t);
+            }
+          };
+          if (activeHolidayId) {
+            themes
+              .filter((t) => Array.isArray(t.holiday_ids) && t.holiday_ids.includes(activeHolidayId))
+              .forEach(pushTheme);
+          }
+          const holidayPriority = [
+            "christmas",
+            "halloween",
+            "thanksgiving",
+            "new_years_eve",
+            "july_4th",
+            "memorial_day",
+            "valentines_day",
+            "st_patricks_day",
+            "everyday",
+          ];
+          holidayPriority.forEach((hid) => {
+            const first = themes.find((t) => Array.isArray(t.holiday_ids) && t.holiday_ids.includes(hid));
+            if (first) pushTheme(first);
+          });
+          return picked;
+        })();
+
+    const allEffects = caps.effects || this._getLightEffects(entityId);
+    const filteredEffects = this._filterWledOptions(allEffects, CURATED_WLED_EFFECTS, effQuery, 16);
+    const allPalettes = caps.palettes || [];
+    const activePalette = this._getWledActivePalette(caps);
+    const filteredPalettes = this._filterWledOptions(allPalettes, CURATED_WLED_PALETTES, palQuery, 14);
+    const presets = (caps.presets || []).filter((p) => p && String(p).trim().toLowerCase() !== "preset at boot");
+
+    const hasSpeed = Boolean(caps.speed_number || caps.speed_numbers?.length);
+    const hasIntensity = Boolean(caps.intensity_number || caps.intensity_numbers?.length);
+    const speedVal = hasSpeed ? this._getWledNumericVal(caps, "speed", 128) : 128;
+    const intensityVal = hasIntensity ? this._getWledNumericVal(caps, "intensity", 128) : 128;
+
+    const syncSendOn = (caps.sync_send_switches || []).some(
+      (sid) => this.hass?.states?.[sid]?.state === "on"
+    );
+    const syncRecvOn = (caps.sync_receive_switches || []).some(
+      (sid) => this.hass?.states?.[sid]?.state === "on"
+    );
+    const isSynced = syncSendOn || syncRecvOn;
+
+    return html`
+      <div class="light-scenes-tray wled-studio-tray" @click=${(ev) => ev.stopPropagation()}>
+        <div class="wled-status-bar">
+          <div class="wled-status-pills">
+            <span class="wled-status-pill">
+              ${hasActiveEffect ? currentEffect : "Solid"}
+            </span>
+            ${activePalette && activePalette.toLowerCase() !== "default"
+              ? html`<span class="wled-status-pill palette">${activePalette}</span>`
+              : ""}
+            ${caps.is_group && caps.members?.length > 1
+              ? html`<span class="wled-status-pill meta">${caps.members.length} strings</span>`
+              : ""}
+            ${isSynced
+              ? html`<span class="wled-status-pill synced" title="WLED UDP Sync active">UDP Sync</span>`
+              : ""}
+          </div>
+          <div class="wled-white-bar">
+            <button
+              type="button"
+              class="scene-chip ${!hasActiveEffect ? "active" : ""}"
+              @click=${(ev) => this._setLightEffect(entityId, offEffectVal, ev)}
+              title="Switch to static Solid mode"
+            >
+              Solid
+            </button>
+            ${[2200, 2700, 3000, 4000].map(
+              (k) => html`
+                <button
+                  type="button"
+                  class="scene-chip"
+                  @click=${(ev) => this._setWledWarmWhite(entityId, k, ev)}
+                  title="Architectural ${k}K white (Solid)"
+                >
+                  ${k}K
+                </button>
+              `
+            )}
+          </div>
+        </div>
+
+        <div class="scenes-tray-group">
+          <div class="wled-group-head">
+            <span class="scenes-tray-label">Holiday &amp; Architectural Themes</span>
+            ${themes.length > quickThemes.length || showAllThemes
+              ? html`
+                  <button
+                    type="button"
+                    class="wled-inline-link"
+                    @click=${() => {
+                      this._showAllWledThemes = {
+                        ...this._showAllWledThemes,
+                        [scopeKey]: !showAllThemes,
+                      };
+                    }}
+                  >
+                    ${showAllThemes ? "Less" : `All (${themes.length})`}
+                  </button>
+                `
+              : ""}
+          </div>
+          <div class="scenes-chip-row">
+            ${quickThemes.map((t) => {
+              const isThemeActive =
+                (t.light_mode === "effect" &&
+                  hasActiveEffect &&
+                  String(currentEffect || "").toLowerCase() === String(t.effect || "").toLowerCase() &&
+                  (!t.wled_palette ||
+                    String(activePalette || "").toLowerCase() === String(t.wled_palette || "").toLowerCase())) ||
+                (t.light_mode === "color_temp" && !hasActiveEffect);
+              return html`
+                <button
+                  type="button"
+                  class="scene-chip wled-theme-chip ${isThemeActive ? "active" : ""}"
+                  @click=${(ev) => this._applyWledThemeLive(entityId, t, ev)}
+                  title=${t.description || t.name}
+                >
+                  <span class="wled-swatch-dot" style="background:${t.swatch || "#f59e0b"};"></span>
+                  <span>${t.name}</span>
+                </button>
+              `;
+            })}
+          </div>
+        </div>
+
+        ${presets.length > 0
+          ? html`
+              <div class="scenes-tray-group">
+                <span class="scenes-tray-label">WLED Device Presets</span>
+                <div class="scenes-chip-row">
+                  ${presets.map(
+                    (p) => html`
+                      <button
+                        type="button"
+                        class="scene-chip"
+                        @click=${(ev) => this._setWledPreset(entityId, p, ev)}
+                      >
+                        ${p}
+                      </button>
+                    `
+                  )}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${allEffects.length > 0
+          ? html`
+              <div class="scenes-tray-group">
+                <div class="wled-group-head">
+                  <span class="scenes-tray-label">Animations (${allEffects.length})</span>
+                  <input
+                    type="search"
+                    class="wled-search-input"
+                    placeholder="Search effects..."
+                    .value=${effQuery}
+                    @input=${(ev) => {
+                      this._wledEffectSearch = {
+                        ...this._wledEffectSearch,
+                        [scopeKey]: ev.target.value,
+                      };
+                    }}
+                  />
+                </div>
+                <div class="scenes-chip-row wled-picker-scroll thin-scroll">
+                  ${filteredEffects.length > 0
+                    ? filteredEffects.map((eff) => {
+                        const isEffActive =
+                          hasActiveEffect &&
+                          String(currentEffect).trim().toLowerCase() === eff.toLowerCase();
+                        return html`
+                          <button
+                            type="button"
+                            class="scene-chip ${isEffActive ? "active" : ""}"
+                            @click=${(ev) => this._setLightEffect(entityId, eff, ev)}
+                          >
+                            ${eff}
+                          </button>
+                        `;
+                      })
+                    : html`<span class="wled-empty-note">No matching effects</span>`}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${allPalettes.length > 0
+          ? html`
+              <div class="scenes-tray-group">
+                <div class="wled-group-head">
+                  <span class="scenes-tray-label">Color Palettes (${allPalettes.length})</span>
+                  <input
+                    type="search"
+                    class="wled-search-input"
+                    placeholder="Search palettes..."
+                    .value=${palQuery}
+                    @input=${(ev) => {
+                      this._wledPaletteSearch = {
+                        ...this._wledPaletteSearch,
+                        [scopeKey]: ev.target.value,
+                      };
+                    }}
+                  />
+                </div>
+                <div class="scenes-chip-row wled-picker-scroll thin-scroll">
+                  ${filteredPalettes.length > 0
+                    ? filteredPalettes.map((pal) => {
+                        const isPalActive =
+                          activePalette && activePalette.toLowerCase() === pal.toLowerCase();
+                        return html`
+                          <button
+                            type="button"
+                            class="scene-chip ${isPalActive ? "active" : ""}"
+                            @click=${(ev) => this._setWledPalette(entityId, pal, ev)}
+                          >
+                            ${pal}
+                          </button>
+                        `;
+                      })
+                    : html`<span class="wled-empty-note">No matching palettes</span>`}
+                </div>
+              </div>
+            `
+          : ""}
+
+        ${hasSpeed || hasIntensity
+          ? html`
+              <div class="wled-sliders-grid">
+                ${hasSpeed
+                  ? html`
+                      <div class="wled-slider-col">
+                        <div class="wled-slider-head">
+                          <span class="scenes-tray-label">Speed</span>
+                          <span class="wled-slider-val">${Math.round((speedVal / 255) * 100)}%</span>
+                        </div>
+                        <div class="slider-track small">
+                          <div class="slider-fill" style="width:${Math.round((speedVal / 255) * 100)}%;"></div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="255"
+                            step="1"
+                            .value=${String(speedVal)}
+                            class="dimmer-range"
+                            aria-label="WLED effect speed"
+                            @input=${(ev) => this._onWledNumberSlider(entityId, "speed", ev.target.value, false)}
+                            @change=${(ev) => this._onWledNumberSlider(entityId, "speed", ev.target.value, true)}
+                          />
+                        </div>
+                      </div>
+                    `
+                  : ""}
+                ${hasIntensity
+                  ? html`
+                      <div class="wled-slider-col">
+                        <div class="wled-slider-head">
+                          <span class="scenes-tray-label">Intensity</span>
+                          <span class="wled-slider-val">${Math.round((intensityVal / 255) * 100)}%</span>
+                        </div>
+                        <div class="slider-track small">
+                          <div class="slider-fill" style="width:${Math.round((intensityVal / 255) * 100)}%;"></div>
+                          <input
+                            type="range"
+                            min="0"
+                            max="255"
+                            step="1"
+                            .value=${String(intensityVal)}
+                            class="dimmer-range"
+                            aria-label="WLED effect intensity"
+                            @input=${(ev) => this._onWledNumberSlider(entityId, "intensity", ev.target.value, false)}
+                            @change=${(ev) => this._onWledNumberSlider(entityId, "intensity", ev.target.value, true)}
+                          />
+                        </div>
+                      </div>
+                    `
+                  : ""}
+              </div>
+            `
+          : ""}
+      </div>
+    `;
+  }
+
   _renderLightRow(entityId, leafToRoom, leafGroupName, showFloorContext = false, floorNameByLeaf = {}) {
     const isOn = this._isLightOn(entityId);
     const pct = this._getLightPct(entityId);
@@ -2451,13 +3281,21 @@ class PassableLightingCard extends LitElement {
       !isNotifClaimed &&
       Boolean(room?.notification_pending) &&
       room?.notification_light_entity === entityId;
+    const wledCaps = this._getWledCapabilities(entityId);
+    const isWled = Boolean(
+      wledCaps &&
+        (wledCaps.is_wled ||
+          wledCaps.palette_select ||
+          (Array.isArray(wledCaps.effects) && wledCaps.effects.length > 20))
+    );
     const effects = this._getLightEffects(entityId);
-    const scenes = this._getScenesForRoomOrLight(entityId, room, leafGroupName[entityId]);
-    const hasScenesOrEffects = effects.length > 0 || scenes.length > 0;
+    const scenes = isWled ? [] : this._getScenesForRoomOrLight(entityId, room, leafGroupName[entityId]);
+    const hasScenesOrEffects = isWled || effects.length > 0 || scenes.length > 0;
     const currentEffect = this.hass?.states?.[entityId]?.attributes?.effect;
     const hasActiveEffect = Boolean(
-      currentEffect && !["off", "none"].includes(String(currentEffect).trim().toLowerCase())
+      currentEffect && !["off", "none", "solid"].includes(String(currentEffect).trim().toLowerCase())
     );
+    const activeWledPalette = isWled ? this._getWledActivePalette(wledCaps) : "";
     const isScenesOpen = hasScenesOrEffects && this._expandedScenesEntity === entityId;
     const offEffectVal = this._getLightEffectOffValue(entityId);
 
@@ -2469,8 +3307,20 @@ class PassableLightingCard extends LitElement {
       contextParts.push(room.name);
     } else if (leafGroupName[entityId]) {
       contextParts.push(leafGroupName[entityId]);
+    } else if (isWled && wledCaps?.is_group && wledCaps.members?.length > 1) {
+      contextParts.push(`${wledCaps.members.length} WLED strings`);
     }
     const subText = contextParts.join(" · ");
+
+    const chipLabel = isWled
+      ? hasActiveEffect
+        ? activeWledPalette && activeWledPalette.toLowerCase() !== "default"
+          ? `${currentEffect} · ${activeWledPalette}`
+          : currentEffect
+        : `✨ WLED${isScenesOpen ? " ▴" : ""}`
+      : hasActiveEffect
+      ? this._formatEffectLabel(currentEffect, true)
+      : `✨ Scenes${isScenesOpen ? " ▴" : ""}`;
 
     return html`
       <div class="light-item-row ${isOn ? "lit" : ""}">
@@ -2482,7 +3332,7 @@ class PassableLightingCard extends LitElement {
               @click=${(ev) => this._toggleLight(entityId, ev)}
               title="Toggle ${name}"
             >
-              <ha-icon icon="${isOn ? "mdi:lightbulb" : "mdi:lightbulb-outline"}" style="--mdc-icon-size:15px;"></ha-icon>
+              <ha-icon icon="${isWled ? (isOn ? "mdi:led-strip-variant" : "mdi:led-strip") : (isOn ? "mdi:lightbulb" : "mdi:lightbulb-outline")}" style="--mdc-icon-size:15px;"></ha-icon>
             </button>
             <div class="light-item-text">
               <div class="light-item-name-row">
@@ -2528,11 +3378,9 @@ class PassableLightingCard extends LitElement {
                           this._fireHaptic("light");
                           this._expandedScenesEntity = isScenesOpen ? null : entityId;
                         }}
-                        title="Select Hue room scenes or bulb effects"
+                        title=${isWled ? "Open WLED themes, animations, palettes, speed & intensity" : "Select Hue room scenes or bulb effects"}
                       >
-                        ${hasActiveEffect
-                          ? this._formatEffectLabel(currentEffect, true)
-                          : `✨ Scenes${isScenesOpen ? " ▴" : ""}`}
+                        ${chipLabel}
                       </button>
                     `
                   : ""}
@@ -2572,61 +3420,63 @@ class PassableLightingCard extends LitElement {
         </div>
 
         ${isScenesOpen
-          ? html`
-              <div class="light-scenes-tray" @click=${(ev) => ev.stopPropagation()}>
-                ${scenes.length > 0
-                  ? html`
-                      <div class="scenes-tray-group">
-                        <span class="scenes-tray-label">Room Scenes</span>
-                        <div class="scenes-chip-row">
-                          ${scenes.map(
-                            (sc) => html`
-                              <button
-                                type="button"
-                                class="scene-chip"
-                                @click=${(ev) => this._activateScene(sc.entityId, ev)}
-                                title="Activate ${sc.fullName}"
-                              >
-                                ${sc.name}
-                              </button>
-                            `
-                          )}
+          ? isWled
+            ? this._renderWledLiveTray(entityId, wledCaps, currentEffect, hasActiveEffect, offEffectVal)
+            : html`
+                <div class="light-scenes-tray" @click=${(ev) => ev.stopPropagation()}>
+                  ${scenes.length > 0
+                    ? html`
+                        <div class="scenes-tray-group">
+                          <span class="scenes-tray-label">Room Scenes</span>
+                          <div class="scenes-chip-row">
+                            ${scenes.map(
+                              (sc) => html`
+                                <button
+                                  type="button"
+                                  class="scene-chip"
+                                  @click=${(ev) => this._activateScene(sc.entityId, ev)}
+                                  title="Activate ${sc.fullName}"
+                                >
+                                  ${sc.name}
+                                </button>
+                              `
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    `
-                  : ""}
-                ${effects.length > 0
-                  ? html`
-                      <div class="scenes-tray-group">
-                        <span class="scenes-tray-label">Effects</span>
-                        <div class="scenes-chip-row">
-                          <button
-                            type="button"
-                            class="scene-chip ${!hasActiveEffect ? "active" : ""}"
-                            @click=${(ev) => this._setLightEffect(entityId, offEffectVal, ev)}
-                          >
-                            Off
-                          </button>
-                          ${effects.map((eff) => {
-                            const isEffActive =
-                              hasActiveEffect &&
-                              String(currentEffect).trim().toLowerCase() === eff.toLowerCase();
-                            return html`
-                              <button
-                                type="button"
-                                class="scene-chip ${isEffActive ? "active" : ""}"
-                                @click=${(ev) => this._setLightEffect(entityId, eff, ev)}
-                              >
-                                ${this._formatEffectLabel(eff, true)}
-                              </button>
-                            `;
-                          })}
+                      `
+                    : ""}
+                  ${effects.length > 0
+                    ? html`
+                        <div class="scenes-tray-group">
+                          <span class="scenes-tray-label">Effects</span>
+                          <div class="scenes-chip-row">
+                            <button
+                              type="button"
+                              class="scene-chip ${!hasActiveEffect ? "active" : ""}"
+                              @click=${(ev) => this._setLightEffect(entityId, offEffectVal, ev)}
+                            >
+                              Off
+                            </button>
+                            ${effects.map((eff) => {
+                              const isEffActive =
+                                hasActiveEffect &&
+                                String(currentEffect).trim().toLowerCase() === eff.toLowerCase();
+                              return html`
+                                <button
+                                  type="button"
+                                  class="scene-chip ${isEffActive ? "active" : ""}"
+                                  @click=${(ev) => this._setLightEffect(entityId, eff, ev)}
+                                >
+                                  ${this._formatEffectLabel(eff, true)}
+                                </button>
+                              `;
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    `
-                  : ""}
-              </div>
-            `
+                      `
+                    : ""}
+                </div>
+              `
           : ""}
       </div>
     `;
@@ -4508,6 +5358,8 @@ class PassableLightingCard extends LitElement {
       wled_palette: h.wled_palette || "",
       effect: h.effect || "",
       fallback_effect: h.fallback_effect || "",
+      effect_speed: h.effect_speed ?? null,
+      effect_intensity: h.effect_intensity ?? null,
       rgb_color: Array.isArray(h.rgb_color) && h.rgb_color.length >= 3 ? [...h.rgb_color] : [255, 140, 0],
       color_temp_kelvin: Number(h.color_temp_kelvin || 2200),
       brightness_pct: Number(h.brightness_pct ?? 100),
@@ -4533,6 +5385,13 @@ class PassableLightingCard extends LitElement {
     this._confirmDeleteHoliday = false;
     this._openEntityPickerKey = null;
     this._holidayPickerSearch = "";
+  }
+
+  _setHolidayDraftPatch(patch) {
+    this._editingHolidayDraft = {
+      ...(this._editingHolidayDraft || {}),
+      ...patch,
+    };
   }
 
   _setHolidayDraftField(key, value) {
@@ -4577,6 +5436,8 @@ class PassableLightingCard extends LitElement {
         wled_palette: prev.wled_palette ?? "",
         effect: prev.effect ?? "",
         fallback_effect: prev.fallback_effect ?? "",
+        effect_speed: prev.effect_speed ?? null,
+        effect_intensity: prev.effect_intensity ?? null,
         ...(typeof patchOrMode === "string" ? { light_mode: patchOrMode } : patchOrMode),
       };
     }
@@ -4601,13 +5462,13 @@ class PassableLightingCard extends LitElement {
       expanded.push(eid);
     };
     seed.forEach((eid) => {
+      pushId(eid);
       const members = states[eid]?.attributes?.entity_id;
       if (Array.isArray(members) && members.length > 0) {
         members.forEach((m) => {
           if (typeof m === "string" && m.startsWith("light.")) pushId(m);
         });
       }
-      pushId(eid);
     });
     return expanded;
   }
@@ -4662,7 +5523,11 @@ class PassableLightingCard extends LitElement {
       return `Scene: ${f}`;
     }
     if (m === "wled_preset") return `WLED: ${ov.wled_preset || "Preset"}`;
-    if (m === "effect") return `Effect: ${ov.effect || "Custom"}`;
+    if (m === "effect") {
+      return ov.wled_palette
+        ? `${ov.effect || "FX"} · ${ov.wled_palette}`
+        : `FX: ${ov.effect || "Custom"}`;
+    }
     if (m === "color_temp") return `${ov.color_temp_kelvin || 2200}K (${pct}%)`;
     const rgb = Array.isArray(ov.rgb_color) ? ov.rgb_color : [255, 140, 0];
     return `RGB (${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
@@ -4806,19 +5671,43 @@ class PassableLightingCard extends LitElement {
     `;
   }
 
-  _renderHolidayModeInputs(cfgObj, onFieldChange, targetLightId = null, scopeKey = "base", wsHoliday = {}) {
+  _renderHolidayModeInputs(
+    cfgObj,
+    onFieldChange,
+    targetLightId = null,
+    scopeKey = "base",
+    wsHoliday = {},
+    options = {}
+  ) {
     const isOverride = Boolean(targetLightId);
     const mode = cfgObj.light_mode || (isOverride ? "default" : "rgb");
     const caps = this._getHolidayLightCapabilities(targetLightId, wsHoliday);
+    const onBatchChange =
+      typeof options.onBatchChange === "function"
+        ? options.onBatchChange
+        : (patch) => {
+            Object.entries(patch).forEach(([k, v]) => onFieldChange(k, v));
+          };
+    const holidayIdHint = String(options.holidayId || this._editingHolidayDraft?.id || "").trim().toLowerCase();
+    const isBaselineContext = Boolean(options.isBaseline);
 
-    const modeChoices = isOverride
+    const modeChoices = isBaselineContext
+      ? [
+          { id: "default", label: "Global Baseline" },
+          { id: "color_temp", label: "Warm White (K)" },
+          { id: "rgb", label: "RGB Color" },
+          { id: "effect", label: "WLED Effect" },
+          { id: "wled_preset", label: "WLED Preset" },
+          { id: "off", label: "Keep OFF" },
+        ]
+      : isOverride
       ? [
           { id: "default", label: "Holiday Default" },
           { id: "rgb", label: "RGB Color" },
           { id: "hue_scene", label: "Hue Scene" },
           { id: "wled_preset", label: "WLED / Soffit" },
           { id: "ha_scene", label: "HA / Tuya Scene" },
-          { id: "effect", label: "Firmware Effect" },
+          { id: "effect", label: "WLED / FX" },
           { id: "color_temp", label: "White (K)" },
           { id: "off", label: "Keep OFF" },
         ]
@@ -4827,7 +5716,7 @@ class PassableLightingCard extends LitElement {
           { id: "hue_scene", label: "Hue Scene" },
           { id: "wled_preset", label: "WLED / Soffit" },
           { id: "ha_scene", label: "HA / Tuya Scene" },
-          { id: "effect", label: "Firmware Effect" },
+          { id: "effect", label: "WLED / FX" },
           { id: "color_temp", label: "White (K)" },
         ];
 
@@ -4851,6 +5740,49 @@ class PassableLightingCard extends LitElement {
       : caps.palettes || [];
 
     const effectsList = caps.effects || [];
+    const effSearch = this._wledEffectSearch?.[scopeKey] || "";
+    const palSearch = this._wledPaletteSearch?.[scopeKey] || "";
+    const filteredEffects = this._filterWledOptions(effectsList, CURATED_WLED_EFFECTS, effSearch, 18);
+    const filteredPalettes = this._filterWledOptions(dynamicPalettes, CURATED_WLED_PALETTES, palSearch, 16);
+
+    const allThemes = this._getWledHolidayThemes();
+    const showAllThemes = Boolean(this._showAllWledThemes?.[scopeKey]);
+    const matchingThemes = isBaselineContext
+      ? allThemes.filter((t) => Array.isArray(t.holiday_ids) && t.holiday_ids.includes("everyday"))
+      : holidayIdHint
+      ? allThemes.filter((t) => Array.isArray(t.holiday_ids) && t.holiday_ids.includes(holidayIdHint))
+      : [];
+    const visibleThemes =
+      showAllThemes || matchingThemes.length === 0
+        ? allThemes
+        : matchingThemes;
+    const isWledCapable = Boolean(
+      caps.is_wled ||
+        caps.palette_select ||
+        caps.speed_number ||
+        caps.intensity_number ||
+        effectsList.length > 20 ||
+        dynamicPalettes.length > 0
+    );
+
+    const applyThemeToEditor = (theme) => {
+      const patch = {
+        light_mode: theme.light_mode || "effect",
+        brightness_pct: theme.brightness_pct ?? 100,
+      };
+      if (theme.light_mode === "color_temp") {
+        patch.color_temp_kelvin = theme.color_temp_kelvin || 2700;
+        patch.effect = "";
+        patch.wled_palette = "";
+      } else {
+        patch.effect = theme.effect || "";
+        patch.wled_palette = theme.wled_palette || "";
+        if (theme.effect_speed != null) patch.effect_speed = theme.effect_speed;
+        if (theme.effect_intensity != null) patch.effect_intensity = theme.effect_intensity;
+        if (Array.isArray(theme.rgb_color)) patch.rgb_color = [...theme.rgb_color];
+      }
+      onBatchChange(patch);
+    };
 
     return html`
       <div class="holiday-mode-wrap">
@@ -4869,16 +5801,69 @@ class PassableLightingCard extends LitElement {
           )}
         </div>
 
+        ${isOverride && isWledCapable && !isBaselineContext && visibleThemes.length > 0
+          ? html`
+              <div class="room-cfg-field wled-theme-bar-box">
+                <div class="wled-group-head">
+                  <span class="room-cfg-label">
+                    ✨ Quick WLED Holiday Themes${matchingThemes.length > 0 && !showAllThemes ? " (Recommended)" : ""}
+                  </span>
+                  ${matchingThemes.length > 0 && allThemes.length > matchingThemes.length
+                    ? html`
+                        <button
+                          type="button"
+                          class="wled-inline-link"
+                          @click=${() => {
+                            this._showAllWledThemes = {
+                              ...this._showAllWledThemes,
+                              [scopeKey]: !showAllThemes,
+                            };
+                          }}
+                        >
+                          ${showAllThemes ? "Holiday Only" : `All Themes (${allThemes.length})`}
+                        </button>
+                      `
+                    : ""}
+                </div>
+                <div class="holiday-chip-pick-row">
+                  ${visibleThemes.map((t) => {
+                    const isSelected =
+                      mode === (t.light_mode || "effect") &&
+                      (t.light_mode === "color_temp"
+                        ? Number(cfgObj.color_temp_kelvin) === Number(t.color_temp_kelvin)
+                        : String(cfgObj.effect || "").toLowerCase() === String(t.effect || "").toLowerCase() &&
+                          String(cfgObj.wled_palette || "").toLowerCase() === String(t.wled_palette || "").toLowerCase());
+                    return html`
+                      <button
+                        type="button"
+                        class="holiday-mini-chip wled-theme-chip ${isSelected ? "active" : ""}"
+                        @click=${() => applyThemeToEditor(t)}
+                        title=${t.description || t.name}
+                      >
+                        <span class="wled-swatch-dot" style="background:${t.swatch || "#f59e0b"};"></span>
+                        <span>${t.name}</span>
+                      </button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : ""}
+
         ${mode === "default"
           ? html`
               <div class="room-cfg-info-banner">
-                Inherits the holiday's default look above. Choose any other mode to customize this light independently.
+                ${isBaselineContext
+                  ? "Inherits the global Exterior Dusk-to-Dawn warm white baseline above. Pick Warm White (K), WLED Effect, or Keep OFF to customize this fixture independently."
+                  : "Inherits the holiday's default look above. Choose any other mode to customize this light independently."}
               </div>
             `
           : mode === "off"
           ? html`
               <div class="room-cfg-info-banner">
-                Explicitly keeps this light turned OFF when this holiday runs (for example, keeping security floods off during Halloween).
+                ${isBaselineContext
+                  ? "Keeps this light OFF on regular non-holiday nights (only activates during scheduled holidays)."
+                  : "Explicitly keeps this light turned OFF when this holiday runs (for example, keeping security floods off during Halloween)."}
               </div>
             `
           : html`
@@ -4909,19 +5894,37 @@ class PassableLightingCard extends LitElement {
                     <div class="room-cfg-field">
                       <div class="room-cfg-slider-head">
                         <span class="room-cfg-label">Color Temperature (Kelvin)</span>
-                        <span class="room-cfg-val">${cfgObj.color_temp_kelvin || 2200}K</span>
+                        <span class="room-cfg-val">${cfgObj.color_temp_kelvin || 2700}K</span>
                       </div>
                       <input
                         type="range"
                         class="room-cfg-range"
-                        min="1800"
+                        min="2000"
                         max="6500"
                         step="100"
-                        .value=${String(cfgObj.color_temp_kelvin || 2200)}
+                        .value=${String(cfgObj.color_temp_kelvin || 2700)}
                         @input=${(ev) => onFieldChange("color_temp_kelvin", Number(ev.target.value))}
                       />
+                      <div class="holiday-chip-pick-row" style="margin-top:4px;">
+                        ${[
+                          { k: 2000, label: "2000K Candle" },
+                          { k: 2700, label: "2700K Warm Arch" },
+                          { k: 3000, label: "3000K Soft White" },
+                          { k: 4000, label: "4000K Neutral" },
+                        ].map(
+                          (kp) => html`
+                            <button
+                              type="button"
+                              class="holiday-mini-chip ${Number(cfgObj.color_temp_kelvin || 2700) === kp.k ? "active" : ""}"
+                              @click=${() => onFieldChange("color_temp_kelvin", kp.k)}
+                            >
+                              ${kp.label}
+                            </button>
+                          `
+                        )}
+                      </div>
                       <span class="room-cfg-help">
-                        2200K warm amber glow to 6500K crisp daylight (automatically clamped to bulb limits; resets active WLED chase effects to Solid).
+                        Automatically clamps to fixture Kelvin range and resets animated WLED effects &amp; palettes back to Solid.
                       </span>
                     </div>
                   `
@@ -4985,14 +5988,14 @@ class PassableLightingCard extends LitElement {
                     <div class="room-cfg-info-banner">
                       ${presetSelectEntity
                         ? html`Detected preset controller <strong>${presetSelectEntity}</strong>.`
-                        : "Enter the exact WLED Preset or Playlist name from your Lumary / WLED controller."}
+                        : "Enter the exact WLED Preset or Playlist name from your WLED controller."}
                     </div>
                     ${dynamicPresets.length > 0
                       ? html`
                           <div class="room-cfg-field">
                             <span class="room-cfg-label">Discovered Presets / Playlists</span>
                             <div class="holiday-chip-pick-row">
-                              ${dynamicPresets.slice(0, 20).map(
+                              ${dynamicPresets.slice(0, 30).map(
                                 (p) => html`
                                   <button
                                     type="button"
@@ -5020,7 +6023,7 @@ class PassableLightingCard extends LitElement {
                     ${this._renderHolidayEntityPicker({
                       pickerKey: `hol_${scopeKey}_wled_preset_ent`,
                       label: "WLED Preset Select Entity (Optional Override)",
-                      helpText: "Auto-discovered from sibling select entities if left blank.",
+                      helpText: "Auto-discovered across single lights and WLED groups if left blank.",
                       value: cfgObj.wled_preset_entity || "",
                       onChange: (val) => onFieldChange("wled_preset_entity", val),
                       domains: ["select"],
@@ -5034,19 +6037,35 @@ class PassableLightingCard extends LitElement {
                     ${effectsList.length > 0
                       ? html`
                           <div class="room-cfg-field">
-                            <span class="room-cfg-label">Discovered Firmware Effects (${effectsList.length})</span>
-                            <div class="holiday-chip-pick-row">
-                              ${effectsList.slice(0, 24).map(
-                                (eff) => html`
-                                  <button
-                                    type="button"
-                                    class="holiday-mini-chip ${cfgObj.effect === eff ? "active" : ""}"
-                                    @click=${() => onFieldChange("effect", eff)}
-                                  >
-                                    ${eff}
-                                  </button>
-                                `
-                              )}
+                            <div class="wled-group-head">
+                              <span class="room-cfg-label">Animations / Effects (${effectsList.length})</span>
+                              <input
+                                type="search"
+                                class="wled-search-input"
+                                placeholder="Search all ${effectsList.length} effects..."
+                                .value=${effSearch}
+                                @input=${(ev) => {
+                                  this._wledEffectSearch = {
+                                    ...this._wledEffectSearch,
+                                    [scopeKey]: ev.target.value,
+                                  };
+                                }}
+                              />
+                            </div>
+                            <div class="holiday-chip-pick-row wled-picker-scroll thin-scroll">
+                              ${filteredEffects.length > 0
+                                ? filteredEffects.map(
+                                    (eff) => html`
+                                      <button
+                                        type="button"
+                                        class="holiday-mini-chip ${cfgObj.effect === eff ? "active" : ""}"
+                                        @click=${() => onFieldChange("effect", eff)}
+                                      >
+                                        ${eff}
+                                      </button>
+                                    `
+                                  )
+                                : html`<span class="wled-empty-note">No matching effects</span>`}
                             </div>
                           </div>
                         `
@@ -5056,7 +6075,7 @@ class PassableLightingCard extends LitElement {
                       <input
                         type="text"
                         class="room-cfg-input"
-                        placeholder="e.g. fire, candle, Colorloop, Twinkle"
+                        placeholder="e.g. Twinklefox, Fire 2012, Fireworks Starburst, Colorwaves"
                         .value=${cfgObj.effect || ""}
                         @input=${(ev) => onFieldChange("effect", ev.target.value)}
                       />
@@ -5064,75 +6083,95 @@ class PassableLightingCard extends LitElement {
                     ${dynamicPalettes.length > 0 || cfgObj.wled_palette
                       ? html`
                           <div class="room-cfg-field">
-                            <span class="room-cfg-label">WLED Color Palette (Optional)</span>
+                            <div class="wled-group-head">
+                              <span class="room-cfg-label">WLED Color Palette (${dynamicPalettes.length})</span>
+                              ${dynamicPalettes.length > 0
+                                ? html`
+                                    <input
+                                      type="search"
+                                      class="wled-search-input"
+                                      placeholder="Search palettes..."
+                                      .value=${palSearch}
+                                      @input=${(ev) => {
+                                        this._wledPaletteSearch = {
+                                          ...this._wledPaletteSearch,
+                                          [scopeKey]: ev.target.value,
+                                        };
+                                      }}
+                                    />
+                                  `
+                                : ""}
+                            </div>
                             ${dynamicPalettes.length > 0
                               ? html`
-                                  <div class="holiday-chip-pick-row">
-                                    ${dynamicPalettes.slice(0, 16).map(
-                                      (pal) => html`
-                                        <button
-                                          type="button"
-                                          class="holiday-mini-chip ${cfgObj.wled_palette === pal ? "active" : ""}"
-                                          @click=${() => onFieldChange("wled_palette", pal)}
-                                        >
-                                          ${pal}
-                                        </button>
-                                      `
-                                    )}
+                                  <div class="holiday-chip-pick-row wled-picker-scroll thin-scroll">
+                                    ${filteredPalettes.length > 0
+                                      ? filteredPalettes.map(
+                                          (pal) => html`
+                                            <button
+                                              type="button"
+                                              class="holiday-mini-chip ${cfgObj.wled_palette === pal ? "active" : ""}"
+                                              @click=${() => onFieldChange("wled_palette", pal)}
+                                            >
+                                              ${pal}
+                                            </button>
+                                          `
+                                        )
+                                      : html`<span class="wled-empty-note">No matching palettes</span>`}
                                   </div>
                                 `
                               : ""}
                             <input
                               type="text"
                               class="room-cfg-input"
-                              placeholder="Optional WLED palette name"
+                              placeholder="Optional WLED palette (e.g. C9 New, Fire, Red & Blue)"
                               .value=${cfgObj.wled_palette || ""}
                               @input=${(ev) => onFieldChange("wled_palette", ev.target.value)}
                             />
                           </div>
                         `
                       : ""}
-                    ${caps.speed_number || caps.intensity_number
+                    ${isWledCapable || cfgObj.effect_speed != null || cfgObj.effect_intensity != null
                       ? html`
                           <div class="room-cfg-two-col">
-                            ${caps.speed_number
-                              ? html`
-                                  <div class="room-cfg-field">
-                                    <div class="room-cfg-slider-head">
-                                      <span class="room-cfg-label">Effect Speed</span>
-                                      <span class="room-cfg-val">${cfgObj.effect_speed ?? "Default"}</span>
-                                    </div>
-                                    <input
-                                      type="range"
-                                      class="room-cfg-range"
-                                      min="0"
-                                      max="255"
-                                      step="5"
-                                      .value=${String(cfgObj.effect_speed ?? 128)}
-                                      @input=${(ev) => onFieldChange("effect_speed", Number(ev.target.value))}
-                                    />
-                                  </div>
-                                `
-                              : ""}
-                            ${caps.intensity_number
-                              ? html`
-                                  <div class="room-cfg-field">
-                                    <div class="room-cfg-slider-head">
-                                      <span class="room-cfg-label">Effect Intensity</span>
-                                      <span class="room-cfg-val">${cfgObj.effect_intensity ?? "Default"}</span>
-                                    </div>
-                                    <input
-                                      type="range"
-                                      class="room-cfg-range"
-                                      min="0"
-                                      max="255"
-                                      step="5"
-                                      .value=${String(cfgObj.effect_intensity ?? 128)}
-                                      @input=${(ev) => onFieldChange("effect_intensity", Number(ev.target.value))}
-                                    />
-                                  </div>
-                                `
-                              : ""}
+                            <div class="room-cfg-field">
+                              <div class="room-cfg-slider-head">
+                                <span class="room-cfg-label">Effect Speed</span>
+                                <span class="room-cfg-val">
+                                  ${cfgObj.effect_speed != null
+                                    ? `${Math.round((Number(cfgObj.effect_speed) / 255) * 100)}% (${cfgObj.effect_speed})`
+                                    : "Default"}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                class="room-cfg-range"
+                                min="0"
+                                max="255"
+                                step="5"
+                                .value=${String(cfgObj.effect_speed ?? 128)}
+                                @input=${(ev) => onFieldChange("effect_speed", Number(ev.target.value))}
+                              />
+                            </div>
+                            <div class="room-cfg-field">
+                              <div class="room-cfg-slider-head">
+                                <span class="room-cfg-label">Effect Intensity</span>
+                                <span class="room-cfg-val">
+                                  ${cfgObj.effect_intensity != null
+                                    ? `${Math.round((Number(cfgObj.effect_intensity) / 255) * 100)}% (${cfgObj.effect_intensity})`
+                                    : "Default"}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                class="room-cfg-range"
+                                min="0"
+                                max="255"
+                                step="5"
+                                .value=${String(cfgObj.effect_intensity ?? 128)}
+                                @input=${(ev) => onFieldChange("effect_intensity", Number(ev.target.value))}
+                              />
+                            </div>
                           </div>
                         `
                       : ""}
@@ -5154,6 +6193,21 @@ class PassableLightingCard extends LitElement {
                   @input=${(ev) => onFieldChange("brightness_pct", Number(ev.target.value))}
                 />
               </div>
+
+              ${isOverride && targetLightId && isWledCapable
+                ? html`
+                    <div style="display:flex;justify-content:flex-end;">
+                      <button
+                        type="button"
+                        class="secondary-action-btn"
+                        @click=${(ev) => this._applyWledThemeLive(targetLightId, cfgObj, ev)}
+                      >
+                        <ha-icon icon="mdi:play-circle-outline" style="--mdc-icon-size:15px;"></ha-icon>
+                        <span>Test Live on Fixture</span>
+                      </button>
+                    </div>
+                  `
+                : ""}
             `}
       </div>
     `;
@@ -5380,7 +6434,11 @@ class PassableLightingCard extends LitElement {
             (key, val) => this._setHolidayDraftField(key, val),
             null,
             "default",
-            wsHoliday
+            wsHoliday,
+            {
+              onBatchChange: (patch) => this._setHolidayDraftPatch(patch),
+              holidayId: d.id || "",
+            }
           )}
         </div>
 
@@ -5482,7 +6540,11 @@ class PassableLightingCard extends LitElement {
                               ),
                             lid,
                             `ov_${lid}`,
-                            wsHoliday
+                            wsHoliday,
+                            {
+                              onBatchChange: (patch) => this._setHolidayLightOverride(lid, patch),
+                              holidayId: d.id || "",
+                            }
                           )}
                         </div>
                       `
@@ -5512,7 +6574,488 @@ class PassableLightingCard extends LitElement {
     `;
   }
 
+  _openExteriorSettings(ev = null) {
+    if (ev) ev.stopPropagation();
+    this._fireHaptic("light");
+    const wsHoliday = this._wsData?.holiday_exterior || {};
+    const opts = wsHoliday.options || {};
+    const rawBaselineOv =
+      opts.exterior_baseline_overrides && typeof opts.exterior_baseline_overrides === "object"
+        ? opts.exterior_baseline_overrides
+        : {};
+    const clonedBaselineOv = {};
+    Object.entries(rawBaselineOv).forEach(([lid, ov]) => {
+      if (lid && ov && typeof ov === "object") {
+        clonedBaselineOv[lid] = {
+          ...ov,
+          rgb_color: Array.isArray(ov.rgb_color) ? [...ov.rgb_color] : [255, 209, 163],
+        };
+      }
+    });
+    this._exteriorSettingsDraft = {
+      exterior_lights: Array.isArray(opts.exterior_lights)
+        ? [...opts.exterior_lights]
+        : Array.isArray(wsHoliday.exterior_lights)
+        ? [...wsHoliday.exterior_lights]
+        : [],
+      holiday_global_lights: Array.isArray(opts.holiday_global_lights)
+        ? [...opts.holiday_global_lights]
+        : Array.isArray(wsHoliday.default_lights)
+        ? [...wsHoliday.default_lights]
+        : [],
+      holiday_global_decorations: Array.isArray(opts.holiday_global_decorations)
+        ? [...opts.holiday_global_decorations]
+        : Array.isArray(wsHoliday.participating_decorations)
+        ? [...wsHoliday.participating_decorations]
+        : [],
+      holiday_global_label: opts.holiday_global_label ?? "holiday_lights",
+      exterior_baseline_kelvin: Number(opts.exterior_baseline_kelvin ?? 2000),
+      exterior_baseline_brightness_pct: Number(opts.exterior_baseline_brightness_pct ?? 100),
+      exterior_baseline_overrides: clonedBaselineOv,
+      exterior_on_trigger: opts.exterior_on_trigger || "sunset",
+      exterior_sunset_offset_min: Number(opts.exterior_sunset_offset_min ?? -30),
+      exterior_on_time: opts.exterior_on_time || "18:00:00",
+      exterior_off_trigger: opts.exterior_off_trigger || "sunrise",
+      exterior_sunrise_offset_min: Number(opts.exterior_sunrise_offset_min ?? 30),
+      exterior_off_time: opts.exterior_off_time || "06:00:00",
+      holiday_late_night_behavior: opts.holiday_late_night_behavior || "all_night",
+      holiday_home_state_entity: opts.holiday_home_state_entity || "input_select.home_state",
+      decorations_on_trigger: opts.decorations_on_trigger || "sunset",
+      decorations_sunset_offset_min: Number(opts.decorations_sunset_offset_min ?? 0),
+      decorations_on_time: opts.decorations_on_time || "18:00:00",
+      decorations_off_trigger: opts.decorations_off_trigger || "sleep",
+      decorations_off_time: opts.decorations_off_time || "23:00:00",
+      holiday_respect_presence_simulation:
+        opts.holiday_respect_presence_simulation !== undefined
+          ? Boolean(opts.holiday_respect_presence_simulation)
+          : true,
+    };
+    this._editingExteriorSettings = true;
+    this._expandedBaselineOverride = null;
+    this._exteriorSettingsError = null;
+    this._openEntityPickerKey = null;
+    this._holidayPickerSearch = "";
+  }
+
+  _closeExteriorSettings() {
+    this._editingExteriorSettings = false;
+    this._exteriorSettingsDraft = null;
+    this._expandedBaselineOverride = null;
+    this._exteriorSettingsError = null;
+    this._openEntityPickerKey = null;
+    this._holidayPickerSearch = "";
+  }
+
+  _setExteriorDraftField(key, value) {
+    this._exteriorSettingsDraft = {
+      ...(this._exteriorSettingsDraft || {}),
+      [key]: value,
+    };
+  }
+
+  _setBaselineOverride(lightId, patchOrMode) {
+    const d = this._exteriorSettingsDraft || {};
+    const prevAll = d.exterior_baseline_overrides || {};
+    const nextAll = { ...prevAll };
+    if (patchOrMode === null || patchOrMode?.light_mode === "default") {
+      delete nextAll[lightId];
+    } else {
+      const wsHoliday = this._wsData?.holiday_exterior || {};
+      const caps = wsHoliday.light_capabilities?.[lightId] || {};
+      const prev = prevAll[lightId] || {};
+      nextAll[lightId] = {
+        light_mode: prev.light_mode || "color_temp",
+        color_temp_kelvin: prev.color_temp_kelvin ?? 2700,
+        brightness_pct: prev.brightness_pct ?? 65,
+        rgb_color: Array.isArray(prev.rgb_color) ? [...prev.rgb_color] : [255, 209, 163],
+        effect: prev.effect ?? "",
+        wled_palette: prev.wled_palette ?? "",
+        wled_palette_entity: prev.wled_palette_entity || caps.palette_select || "",
+        wled_preset: prev.wled_preset ?? "",
+        wled_preset_entity: prev.wled_preset_entity || caps.preset_select || "",
+        effect_speed: prev.effect_speed ?? null,
+        effect_intensity: prev.effect_intensity ?? null,
+        ...(typeof patchOrMode === "string" ? { light_mode: patchOrMode } : patchOrMode),
+      };
+    }
+    this._exteriorSettingsDraft = {
+      ...d,
+      exterior_baseline_overrides: nextAll,
+    };
+  }
+
+  async _saveExteriorSettings() {
+    if (!this.hass || !this._exteriorSettingsDraft || this._savingExteriorSettings) return;
+    this._savingExteriorSettings = true;
+    this._exteriorSettingsError = null;
+    try {
+      await this.hass.callWS({
+        type: `${ENGINE_DOMAIN}/update_holiday_options`,
+        options: this._exteriorSettingsDraft,
+      });
+      this._fireHaptic("success");
+      this._showToast("Exterior & Holiday settings saved");
+      this._closeExteriorSettings();
+      if (!this._wsUnsub) {
+        await this._fetchFallbackData();
+      }
+    } catch (err) {
+      this._exteriorSettingsError = err?.message || "Failed to save exterior & holiday settings.";
+    } finally {
+      this._savingExteriorSettings = false;
+    }
+  }
+
+  _renderExteriorSettingsView() {
+    const d = this._exteriorSettingsDraft || {};
+    const wsHoliday = this._wsData?.holiday_exterior || {};
+    const states = this.hass?.states || {};
+    const baselineOverrides = d.exterior_baseline_overrides || {};
+    const activeBaselineOvCount = Object.values(baselineOverrides).filter(
+      (ov) => ov && ov.light_mode && ov.light_mode !== "default"
+    ).length;
+
+    const baselineCandidates = [
+      ...new Set([
+        ...(Array.isArray(d.exterior_lights) ? d.exterior_lights : []),
+        ...Object.keys(baselineOverrides),
+      ].filter(Boolean)),
+    ];
+
+    return html`
+      <div class="room-config-topbar">
+        <button type="button" class="secondary-action-btn" @click=${() => this._closeExteriorSettings()}>
+          <ha-icon icon="mdi:arrow-left" style="--mdc-icon-size:15px;"></ha-icon>
+          <span>Back</span>
+        </button>
+        <div class="room-config-title-wrap">
+          <span class="room-config-title">Exterior &amp; Holiday Settings</span>
+          <span class="room-config-sub">${(d.exterior_lights || []).length} exterior light(s) · ${activeBaselineOvCount} custom baseline(s)</span>
+        </div>
+        <button
+          type="button"
+          class="primary-action-btn"
+          ?disabled=${this._savingExteriorSettings}
+          @click=${() => this._saveExteriorSettings()}
+        >
+          ${this._savingExteriorSettings ? "Saving..." : "Save"}
+        </button>
+      </div>
+
+      ${this._exteriorSettingsError
+        ? html`<div class="room-cfg-error">${this._exteriorSettingsError}</div>`
+        : ""}
+
+      <div class="modal-scroll-area thin-scroll room-cfg-scroll">
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">🏡 Participating Lights &amp; Smart Plugs</div>
+          ${this._renderHolidayEntityPicker({
+            pickerKey: "ext_global_lights",
+            label: "Exterior Dusk-to-Dawn Lights",
+            helpText: "Lights controlled automatically every night from dusk to dawn (warm white baseline or active holiday).",
+            value: d.exterior_lights || [],
+            onChange: (val) => this._setExteriorDraftField("exterior_lights", val),
+            domains: ["light"],
+            multiple: true,
+            placeholder: "Select exterior lights or groups (e.g. Front Porch, Permanent Outdoor Lights)...",
+          })}
+          ${this._renderHolidayEntityPicker({
+            pickerKey: "hol_global_lights",
+            label: "Default Holiday Lights",
+            helpText: "Default lights used by all holidays unless overridden per-holiday. Include Permanent Outdoor Lights here for holiday animations.",
+            value: d.holiday_global_lights || [],
+            onChange: (val) => this._setExteriorDraftField("holiday_global_lights", val),
+            domains: ["light"],
+            multiple: true,
+            placeholder: "Select default holiday lights...",
+          })}
+          ${this._renderHolidayEntityPicker({
+            pickerKey: "hol_global_decos",
+            label: "Default Holiday Decoration Plugs",
+            helpText: "Smart plugs/switches activated on holidays with decorations enabled.",
+            value: d.holiday_global_decorations || [],
+            onChange: (val) => this._setExteriorDraftField("holiday_global_decorations", val),
+            domains: ["switch", "input_boolean"],
+            multiple: true,
+            placeholder: "Select decoration switches...",
+          })}
+        </div>
+
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">🌙 Everyday Non-Holiday Baseline</div>
+          <span class="room-cfg-help">
+            Global warm-white look used on regular nights when no holiday is active (or after sleep if revert-to-baseline is enabled).
+          </span>
+          <div class="room-cfg-field">
+            <div class="room-cfg-slider-head">
+              <span class="room-cfg-label">Global Baseline Color Temp</span>
+              <span class="room-cfg-val">${d.exterior_baseline_kelvin ?? 2000}K</span>
+            </div>
+            <input
+              type="range"
+              class="room-cfg-range"
+              min="2000"
+              max="6500"
+              step="100"
+              .value=${String(d.exterior_baseline_kelvin ?? 2000)}
+              @input=${(ev) => this._setExteriorDraftField("exterior_baseline_kelvin", Number(ev.target.value))}
+            />
+          </div>
+          <div class="room-cfg-field">
+            <div class="room-cfg-slider-head">
+              <span class="room-cfg-label">Global Baseline Brightness</span>
+              <span class="room-cfg-val">${d.exterior_baseline_brightness_pct ?? 100}%</span>
+            </div>
+            <input
+              type="range"
+              class="room-cfg-range"
+              min="1"
+              max="100"
+              step="1"
+              .value=${String(d.exterior_baseline_brightness_pct ?? 100)}
+              @input=${(ev) =>
+                this._setExteriorDraftField("exterior_baseline_brightness_pct", Number(ev.target.value))}
+            />
+          </div>
+
+          <div class="room-cfg-card-title" style="margin-top:6px;">
+            ✨ Per-Light Non-Holiday Baselines (${activeBaselineOvCount} Active)
+          </div>
+          <span class="room-cfg-help">
+            Give Permanent Outdoor Lights their own everyday architectural warm white (e.g. 2700K at 65%) or Keep OFF on non-holiday nights independently of Front Porch.
+          </span>
+          <div class="holiday-light-ov-list">
+            ${baselineCandidates.map((lid) => {
+              const st = states[lid];
+              const fname = st?.attributes?.friendly_name || lid;
+              const caps = this._getHolidayLightCapabilities(lid, wsHoliday);
+              const ov = baselineOverrides[lid] || { light_mode: "default" };
+              const hasOv = ov.light_mode && ov.light_mode !== "default";
+              const isExp = this._expandedBaselineOverride === lid;
+              const isWled = Boolean(caps.is_wled || caps.palette_select || (caps.effects?.length > 20));
+              return html`
+                <div class="holiday-light-ov-item ${hasOv ? "customized" : ""}">
+                  <div
+                    class="holiday-light-ov-head"
+                    @click=${() => {
+                      this._expandedBaselineOverride = isExp ? null : lid;
+                    }}
+                  >
+                    <div class="holiday-light-ov-info">
+                      <div class="holiday-light-ov-name">
+                        <span>${fname}</span>
+                        ${isWled ? html`<span class="holiday-cap-tag wled">WLED</span>` : ""}
+                      </div>
+                      <div class="holiday-light-ov-id">${lid}</div>
+                    </div>
+                    <div class="holiday-light-ov-right">
+                      <span class="holiday-ov-pill ${hasOv ? "active" : ""}">
+                        ${hasOv ? this._formatHolidayOverrideBadge(ov) : "Global Baseline"}
+                      </span>
+                      <ha-icon
+                        icon=${isExp ? "mdi:chevron-up" : "mdi:chevron-down"}
+                        style="--mdc-icon-size:17px;opacity:0.75;"
+                      ></ha-icon>
+                    </div>
+                  </div>
+                  ${isExp
+                    ? html`
+                        <div class="holiday-light-ov-body">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                            ${isWled
+                              ? html`
+                                  <button
+                                    type="button"
+                                    class="holiday-mini-chip"
+                                    @click=${() =>
+                                      this._setBaselineOverride(lid, {
+                                        light_mode: "color_temp",
+                                        color_temp_kelvin: 2700,
+                                        brightness_pct: 65,
+                                      })}
+                                  >
+                                    ✨ Architectural 2700K (65%)
+                                  </button>
+                                `
+                              : html`<span></span>`}
+                            ${hasOv
+                              ? html`
+                                  <button
+                                    type="button"
+                                    class="holiday-reset-ov-btn"
+                                    @click=${() => this._setBaselineOverride(lid, null)}
+                                  >
+                                    Reset to Global Baseline
+                                  </button>
+                                `
+                              : ""}
+                          </div>
+                          ${this._renderHolidayModeInputs(
+                            ov,
+                            (key, val) =>
+                              this._setBaselineOverride(
+                                lid,
+                                key === "light_mode" && val === "default" ? null : { [key]: val }
+                              ),
+                            lid,
+                            `base_${lid}`,
+                            wsHoliday,
+                            {
+                              isBaseline: true,
+                              onBatchChange: (patch) => this._setBaselineOverride(lid, patch),
+                            }
+                          )}
+                        </div>
+                      `
+                    : ""}
+                </div>
+              `;
+            })}
+          </div>
+        </div>
+
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">⏰ Dusk-to-Dawn &amp; Late-Night Schedule</div>
+          <div class="room-cfg-two-col">
+            <div class="room-cfg-field">
+              <span class="room-cfg-label">Turn ON Trigger</span>
+              <select
+                class="room-cfg-input"
+                .value=${d.exterior_on_trigger || "sunset"}
+                @change=${(ev) => this._setExteriorDraftField("exterior_on_trigger", ev.target.value)}
+              >
+                <option value="sunset">At Sunset (Offset)</option>
+                <option value="fixed_time">Fixed Time</option>
+              </select>
+            </div>
+            <div class="room-cfg-field">
+              ${d.exterior_on_trigger === "fixed_time"
+                ? html`
+                    <span class="room-cfg-label">On Time (HH:MM:SS)</span>
+                    <input
+                      type="text"
+                      class="room-cfg-input"
+                      .value=${d.exterior_on_time || "18:00:00"}
+                      @input=${(ev) => this._setExteriorDraftField("exterior_on_time", ev.target.value)}
+                    />
+                  `
+                : html`
+                    <span class="room-cfg-label">Sunset Offset (min)</span>
+                    <input
+                      type="number"
+                      class="room-cfg-input"
+                      min="-120"
+                      max="120"
+                      step="5"
+                      .value=${String(d.exterior_sunset_offset_min ?? -30)}
+                      @input=${(ev) =>
+                        this._setExteriorDraftField("exterior_sunset_offset_min", Number(ev.target.value))}
+                    />
+                  `}
+            </div>
+          </div>
+
+          <div class="room-cfg-two-col">
+            <div class="room-cfg-field">
+              <span class="room-cfg-label">Turn OFF Trigger</span>
+              <select
+                class="room-cfg-input"
+                .value=${d.exterior_off_trigger || "sunrise"}
+                @change=${(ev) => this._setExteriorDraftField("exterior_off_trigger", ev.target.value)}
+              >
+                <option value="sunrise">At Sunrise (Offset)</option>
+                <option value="fixed_time">Fixed Time</option>
+              </select>
+            </div>
+            <div class="room-cfg-field">
+              ${d.exterior_off_trigger === "fixed_time"
+                ? html`
+                    <span class="room-cfg-label">Off Time (HH:MM:SS)</span>
+                    <input
+                      type="text"
+                      class="room-cfg-input"
+                      .value=${d.exterior_off_time || "06:00:00"}
+                      @input=${(ev) => this._setExteriorDraftField("exterior_off_time", ev.target.value)}
+                    />
+                  `
+                : html`
+                    <span class="room-cfg-label">Sunrise Offset (min)</span>
+                    <input
+                      type="number"
+                      class="room-cfg-input"
+                      min="-120"
+                      max="120"
+                      step="5"
+                      .value=${String(d.exterior_sunrise_offset_min ?? 30)}
+                      @input=${(ev) =>
+                        this._setExteriorDraftField("exterior_sunrise_offset_min", Number(ev.target.value))}
+                    />
+                  `}
+            </div>
+          </div>
+
+          <div class="room-cfg-field">
+            <span class="room-cfg-label">Holiday Late-Night Behavior</span>
+            <select
+              class="room-cfg-input"
+              .value=${d.holiday_late_night_behavior || "all_night"}
+              @change=${(ev) => this._setExteriorDraftField("holiday_late_night_behavior", ev.target.value)}
+            >
+              <option value="all_night">All Night (Keep Holiday Scene Until Off Trigger)</option>
+              <option value="revert_to_baseline_at_sleep">Revert to Warm White Baseline at Sleep</option>
+            </select>
+          </div>
+
+          <div class="room-cfg-two-col">
+            <div class="room-cfg-field">
+              <span class="room-cfg-label">Decorations Off Trigger</span>
+              <select
+                class="room-cfg-input"
+                .value=${d.decorations_off_trigger || "sleep"}
+                @change=${(ev) => this._setExteriorDraftField("decorations_off_trigger", ev.target.value)}
+              >
+                <option value="sleep">At Sleep (Home State)</option>
+                <option value="sunrise">At Sunrise</option>
+                <option value="fixed_time">Fixed Cutoff Time</option>
+              </select>
+            </div>
+            <div class="room-cfg-field">
+              <span class="room-cfg-label">Decorations Off Time</span>
+              <input
+                type="text"
+                class="room-cfg-input"
+                .value=${d.decorations_off_time || "23:00:00"}
+                @input=${(ev) => this._setExteriorDraftField("decorations_off_time", ev.target.value)}
+              />
+            </div>
+          </div>
+
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">Respect Away Presence Simulation</span>
+              <span class="room-cfg-help">Avoid overriding exterior lights actively simulated while away.</span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.holiday_respect_presence_simulation !== false ? "on" : ""}"
+              @click=${() =>
+                this._setExteriorDraftField(
+                  "holiday_respect_presence_simulation",
+                  d.holiday_respect_presence_simulation === false
+                )}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   _renderModalHolidayTab(leafToRoom = {}, leafGroupName = {}) {
+    if (this._editingExteriorSettings && this._exteriorSettingsDraft) {
+      return this._renderExteriorSettingsView();
+    }
     if (this._editingHolidayId !== null && this._editingHolidayDraft) {
       return this._renderHolidayEditorView();
     }
@@ -5555,12 +7098,15 @@ class PassableLightingCard extends LitElement {
       this.hass?.states?.["switch.holiday_decorations"]?.state === "on" ||
       holidayInfo.decorations_enabled;
 
-    const participating = this._resolveHolidayParticipatingLeaves(holidayInfo);
-    const fallbackExterior = (holidayInfo.exterior_lights || []).flatMap((id) =>
-      this._expandLightGroup(id)
-    );
-    const holidayLightsRaw =
-      participating.length > 0 ? participating : [...new Set(fallbackExterior)];
+    const rawParticipating = Array.isArray(holidayInfo.participating_lights)
+      ? holidayInfo.participating_lights.filter(Boolean)
+      : [];
+    const rawExterior = Array.isArray(holidayInfo.exterior_lights)
+      ? holidayInfo.exterior_lights.filter(Boolean)
+      : [];
+    const holidayLightsRaw = [
+      ...new Set(rawParticipating.length > 0 ? [...rawParticipating, ...rawExterior] : rawExterior),
+    ];
     const holidayLights = [...holidayLightsRaw].sort(
       (a, b) => Number(this._isLightOn(b)) - Number(this._isLightOn(a))
     );
@@ -5731,13 +7277,24 @@ class PassableLightingCard extends LitElement {
 
         <div class="holiday-catalog-header">
           <span>Holiday Catalog &amp; Per-Light Presets</span>
-          <button
-            type="button"
-            class="catalog-btn primary"
-            @click=${(ev) => this._openHolidayEditor(null, ev)}
-          >
-            + Add Holiday
-          </button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button
+              type="button"
+              class="catalog-btn"
+              @click=${(ev) => this._openExteriorSettings(ev)}
+              title="Configure exterior dusk-to-dawn lights, per-light baselines, and schedules"
+            >
+              <ha-icon icon="mdi:tune" style="--mdc-icon-size:14px;"></ha-icon>
+              <span>Settings</span>
+            </button>
+            <button
+              type="button"
+              class="catalog-btn primary"
+              @click=${(ev) => this._openHolidayEditor(null, ev)}
+            >
+              + Add Holiday
+            </button>
+          </div>
         </div>
 
         <div class="holiday-catalog-list">
@@ -9336,6 +10893,132 @@ class PassableLightingCard extends LitElement {
         border-color: color-mix(in srgb, var(--m3-amber) 65%, transparent);
         color: var(--m3-amber);
         font-weight: 700;
+      }
+      .wled-studio-tray {
+        gap: 10px;
+        padding: 10px 4px 4px;
+      }
+      .wled-status-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .wled-status-pills {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+      }
+      .wled-status-pill {
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
+      }
+      .wled-status-pill.palette {
+        background: var(--m3-tertiary-container);
+        color: var(--m3-on-tertiary-container);
+      }
+      .wled-status-pill.synced {
+        background: color-mix(in srgb, var(--m3-primary) 16%, transparent);
+        color: var(--m3-primary);
+      }
+      .wled-status-pill.meta {
+        color: var(--m3-on-surface-variant);
+      }
+      .wled-white-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .wled-group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .wled-inline-link {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--m3-primary);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 2px 4px;
+      }
+      .wled-theme-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .wled-swatch-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--m3-on-surface) 20%, transparent);
+      }
+      .wled-search-input {
+        width: 148px;
+        max-width: 100%;
+        padding: 4px 10px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 75%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
+        font-family: inherit;
+        font-size: 0.72rem;
+        outline: none;
+      }
+      .wled-search-input:focus {
+        border-color: var(--m3-primary);
+      }
+      .wled-picker-scroll {
+        max-height: 112px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+      .wled-empty-note {
+        font-size: 0.72rem;
+        color: var(--m3-on-surface-variant);
+        padding: 4px 2px;
+      }
+      .wled-sliders-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding-top: 2px;
+      }
+      .wled-slider-col {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .wled-slider-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .wled-slider-val {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: var(--m3-on-surface);
+        font-variant-numeric: tabular-nums;
+      }
+      .wled-theme-bar-box {
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        background: color-mix(in srgb, var(--m3-tertiary) 7%, var(--m3-surface-high));
+        border: 1px solid color-mix(in srgb, var(--m3-tertiary) 28%, transparent);
       }
 
       /* FOOTER STRIP */
