@@ -224,6 +224,7 @@ def _serialize_holiday(holiday: Optional[Dict[str, Any]]) -> Optional[Dict[str, 
         "wled_preset": holiday.get("wled_preset", "") or "",
         "wled_palette_entity": holiday.get("wled_palette_entity", "") or "",
         "wled_palette": holiday.get("wled_palette", "") or "",
+        "wled_colors": list(holiday.get("wled_colors") or []),
         "effect": holiday.get("effect", "") or "",
         "fallback_effect": holiday.get("fallback_effect", "") or "",
         "effect_speed": holiday.get("effect_speed"),
@@ -1587,6 +1588,24 @@ def _normalize_ws_light_cfg(
             except (TypeError, ValueError):
                 pass
 
+    raw_wled_colors = raw.get("wled_colors", b.get("wled_colors"))
+    if isinstance(raw_wled_colors, (list, tuple)) and raw_wled_colors:
+        clean_wled_colors: List[List[int]] = []
+        for slot in list(raw_wled_colors)[:3]:
+            if isinstance(slot, (list, tuple)) and len(slot) >= 3:
+                try:
+                    clean_wled_colors.append(
+                        [
+                            max(0, min(255, int(slot[0]))),
+                            max(0, min(255, int(slot[1]))),
+                            max(0, min(255, int(slot[2]))),
+                        ]
+                    )
+                except (TypeError, ValueError):
+                    pass
+        if clean_wled_colors:
+            cfg["wled_colors"] = clean_wled_colors
+
     return cfg, None
 
 
@@ -1880,6 +1899,7 @@ async def ws_update_holiday_options(
         vol.Optional("brightness_pct"): vol.Any(int, float, None),
         vol.Optional("color_temp_kelvin"): vol.Any(int, float, None),
         vol.Optional("rgb_color"): list,
+        vol.Optional("wled_colors"): list,
     }
 )
 @websocket_api.async_response
@@ -1927,6 +1947,7 @@ async def ws_apply_wled_theme(
         "brightness_pct",
         "color_temp_kelvin",
         "rgb_color",
+        "wled_colors",
     ):
         if msg.get(key) is not None:
             cfg[key] = msg[key]

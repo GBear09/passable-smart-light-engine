@@ -10,6 +10,10 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tupl
 from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITY_ID, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
+try:
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+except ImportError:  # pragma: no cover - lightweight unit test stubs
+    async_get_clientsession = None
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_point_in_time,
@@ -148,6 +152,7 @@ def _extract_companions_from_siblings(
     intensity_number: Optional[str] = None
     sync_send_switch: Optional[str] = None
     sync_receive_switch: Optional[str] = None
+    ip_sensor: Optional[str] = None
     has_wled_sibling = (light_platform or "").lower() == "wled"
 
     for ent in sibling_entries:
@@ -178,6 +183,9 @@ def _extract_companions_from_siblings(
                 sync_send_switch = eid
             elif "sync_receive" in key_text and not sync_receive_switch:
                 sync_receive_switch = eid
+        elif dom == "sensor":
+            if (eid.endswith("_ip") or "ip_address" in key_text or key_text.endswith("_ip")) and not ip_sensor:
+                ip_sensor = eid
 
     def _read_options(select_id: Optional[str]) -> List[str]:
         if not select_id:
@@ -213,6 +221,7 @@ def _extract_companions_from_siblings(
         "intensity_number": intensity_number,
         "sync_send_switch": sync_send_switch,
         "sync_receive_switch": sync_receive_switch,
+        "ip_sensor": ip_sensor,
         "preset_selects": [preset_select] if preset_select else [],
         "playlist_selects": [playlist_select] if playlist_select else [],
         "scene_selects": [scene_select] if scene_select else [],
@@ -221,6 +230,7 @@ def _extract_companions_from_siblings(
         "intensity_numbers": [intensity_number] if intensity_number else [],
         "sync_send_switches": [sync_send_switch] if sync_send_switch else [],
         "sync_receive_switches": [sync_receive_switch] if sync_receive_switch else [],
+        "ip_sensors": [ip_sensor] if ip_sensor else [],
         "is_wled": is_wled,
         "is_group": False,
         "members": [light_entity_id],
@@ -244,6 +254,7 @@ def _merge_group_companions(
     intensity_numbers: List[str] = []
     sync_send_switches: List[str] = []
     sync_receive_switches: List[str] = []
+    ip_sensors: List[str] = []
     is_wled = False
 
     def _add_unique(target: List[str], items: List[str]) -> None:
@@ -265,6 +276,7 @@ def _merge_group_companions(
         _add_unique(intensity_numbers, info.get("intensity_numbers") or [])
         _add_unique(sync_send_switches, info.get("sync_send_switches") or [])
         _add_unique(sync_receive_switches, info.get("sync_receive_switches") or [])
+        _add_unique(ip_sensors, info.get("ip_sensors") or [])
 
     return {
         "effects": effects,
@@ -278,6 +290,7 @@ def _merge_group_companions(
         "intensity_number": intensity_numbers[0] if intensity_numbers else None,
         "sync_send_switch": sync_send_switches[0] if sync_send_switches else None,
         "sync_receive_switch": sync_receive_switches[0] if sync_receive_switches else None,
+        "ip_sensor": ip_sensors[0] if ip_sensors else None,
         "preset_selects": preset_selects,
         "playlist_selects": playlist_selects,
         "scene_selects": scene_selects,
@@ -286,6 +299,7 @@ def _merge_group_companions(
         "intensity_numbers": intensity_numbers,
         "sync_send_switches": sync_send_switches,
         "sync_receive_switches": sync_receive_switches,
+        "ip_sensors": ip_sensors,
         "is_wled": is_wled,
         "is_group": len(member_ids) > 1,
         "members": list(member_ids),
@@ -1219,6 +1233,77 @@ class HolidayLightingCoordinator:
             )
         return True
 
+    async def _async_set_wled_segment_colors(
+        self,
+        light_id: str,
+        wled_colors: Any,
+        companions: Dict[str, Any],
+        supported_modes: Set[str],
+    ) -> bool:
+        """Push WLED Color Slots 1, 2, and 3 via WLED's official local /json/state API."""
+        if not isinstance(wled_colors, (list, tuple)) or not wled_colors:
+            return False
+        if async_get_clientsession is None:
+            return False
+
+        clean_slots: List[List[int]] = []
+        for slot in list(wled_colors)[:3]:
+            if isinstance(slot, (list, tuple)) and len(slot) >= 3:
+                try:
+                    r = max(0, min(255, int(slot[0])))
+                    g = max(0, min(255, int(slot[1])))
+                    b = max(0, min(255, int(slot[2])))
+                    if "rgbww" in supported_modes:
+                        clean_slots.append([r, g, b, 0, 0])
+                    elif "rgbw" in supported_modes:
+                        clean_slots.append([r, g, b, 0])
+                    else:
+                        clean_slots.append([r, g, b])
+                except (TypeError, ValueError):
+                    continue
+        if not clean_slots:
+            return False
+        # Pad remaining slots (up to 3) with black/off so stale Color 2/3 never leaks
+        zero_slot = [0, 0, 0, 0, 0] if "rgbww" in supported_modes else ([0, 0, 0, 0] if "rgbw" in supported_modes else [0, 0, 0])
+        while len(clean_slots) < 3:
+            clean_slots.append(list(zero_slot))
+
+        ips: List[str] = []
+        for ip_ent in companions.get("ip_sensors") or []:
+            st = self.hass.states.get(ip_ent)
+            if not st:
+                continue
+            val = str(st.state or "").strip()
+            if val and val.lower() not in ("unknown", "unavailable", "none") and val not in ips:
+                ips.append(val)
+        if not ips:
+            return False
+
+        session = async_get_clientsession(self.hass)
+        payload = {"seg": [{"id": 0, "col": clean_slots}]}
+        any_ok = False
+        for ip in ips:
+            url = f"http://{ip}/json/state"
+            try:
+                async with asyncio.timeout(4.0):
+                    async with session.post(url, json=payload) as resp:
+                        if 200 <= resp.status < 300:
+                            any_ok = True
+                        else:
+                            _LOGGER.warning(
+                                "PassableSmartLighting: WLED color slot POST to %s returned HTTP %s",
+                                url,
+                                resp.status,
+                            )
+            except Exception as err:
+                _LOGGER.warning(
+                    "PassableSmartLighting: Could not push WLED color slots to %s for '%s': %s",
+                    url,
+                    light_id,
+                    err,
+                )
+        return any_ok
+
     async def _async_apply_effect_to_light(
         self, light_id: str, effect_name: str, cfg: Dict[str, Any], brightness_pct: int, ctx: Context
     ) -> bool:
@@ -1261,7 +1346,16 @@ class HolidayLightingCoordinator:
         )
         curr_color_mode = str(light_st.attributes.get("color_mode") or "").lower() if light_st else ""
 
+        raw_wled_colors = cfg.get("wled_colors")
         raw_rgb = cfg.get("rgb_color")
+        if (
+            not (isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) >= 3)
+            and isinstance(raw_wled_colors, (list, tuple))
+            and raw_wled_colors
+            and isinstance(raw_wled_colors[0], (list, tuple))
+            and len(raw_wled_colors[0]) >= 3
+        ):
+            raw_rgb = raw_wled_colors[0]
         if not (isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) >= 3):
             # Derive a sensible non-white primary color from theme swatch/colors if exiting color_temp
             colors_list = cfg.get("colors")
@@ -1326,6 +1420,11 @@ class HolidayLightingCoordinator:
                 err,
             )
             return False
+
+        if isinstance(raw_wled_colors, (list, tuple)) and raw_wled_colors:
+            await self._async_set_wled_segment_colors(
+                light_id, raw_wled_colors, companions, supported_modes
+            )
 
         for num_key, comp_key in (
             ("effect_speed", "speed_numbers"),

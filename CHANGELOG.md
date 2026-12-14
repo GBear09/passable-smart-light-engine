@@ -2,6 +2,13 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.20.0] - 2026-12-13
+
+### Added
+- **Native WLED Color Slot 1 / 2 / 3 Support (`wled_colors`)**: `holiday_lighting.py` now discovers sibling WLED `sensor.*_ip` entities across single lights and WLED Light Groups and pushes exact 2-color and 3-color segment recipes via WLED's local `/json/state` API (automatically zeroing CW/WW white channels on RGBWW strips).
+- **Strictly Pure Multi-Color Holiday Themes (Zero Yellow/Orange Bleed)**: Added **Pure Red & Green Chase**, **Pure Red & Green Twinkle**, **Pure Red, Green & White Chase**, **Pure Candy Cane Chase**, **Pure Orange & Purple Chase**, **Pure Orange, Purple & Slime Green**, **Pure Red, White & Blue Chase**, and **Pure Emerald & Gold Chase**, and renamed the Nordic `Jul` themes accurately to **Christmas Red, Green & Gold Twinkle** and **Christmas Red, Green & Gold Stream**.
+- **Color 1 / Color 2 / Color 3 Pickers in `passable-lighting-card`**: Added interactive 3-slot color pickers (with an Optional 3rd Color toggle for strict 2-color looks) and exact slot-color pixel rendering in the Live Look Preview card.
+
 ## [2.19.1] - 2026-12-13
 
 ### Fixed

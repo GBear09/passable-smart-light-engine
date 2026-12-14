@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.19.1";
+const CARD_VERSION = "2.20.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -56,6 +56,8 @@ const RESET_TYPE_OPTIONS = [
 
 const CURATED_WLED_EFFECTS = [
   "Twinklefox",
+  "Chase 2",
+  "Chase 3",
   "Stream 2",
   "Stream",
   "Palette",
@@ -84,10 +86,13 @@ const CURATED_WLED_EFFECTS = [
 ];
 
 const CURATED_WLED_PALETTES = [
-  "Jul",
+  "* Colors 1&2",
+  "* Colors Only",
+  "* Color Gradient",
   "C9 New",
   "C9 2",
   "C9",
+  "Jul",
   "Candy",
   "Candy2",
   "Breeze",
@@ -116,8 +121,6 @@ const CURATED_WLED_PALETTES = [
   "Pastel",
   "Default",
   "* Color 1",
-  "* Colors 1&2",
-  "* Color Gradient",
 ];
 
 const WLED_PALETTE_META = {
@@ -127,7 +130,7 @@ const WLED_PALETTE_META = {
   "* color gradient": { colors: ["#ff5252", "#ffab40", "#448aff"], desc: "Smooth gradient across your chosen RGB colors" },
   "* colors only": { colors: ["#ff5252", "#69f0ae", "#448aff"], desc: "Uses only your custom 1–3 RGB slots" },
   "* random cycle": { colors: ["#ff1744", "#ffea00", "#00e676", "#2979ff", "#d500f9"], desc: "Continuously cycles through random palettes" },
-  "jul": { colors: ["#d50000", "#1b5e20", "#ffca28", "#b71c1c", "#2e7d32"], desc: "Classic Christmas crimson, holly green & warm gold" },
+  "jul": { colors: ["#d50000", "#1b5e20", "#ffca28", "#b71c1c", "#2e7d32"], desc: "Nordic Christmas: red, green & warm gold/yellow transitions" },
   "c9 new": { colors: ["#ff1e00", "#ff8c00", "#fff4d2", "#00c853", "#1565ff"], desc: "Classic multicolor C9 bulbs: red, amber, warm white, green & blue" },
   "c9": { colors: ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5"], desc: "Traditional saturated C9 Christmas bulbs" },
   "c9 2": { colors: ["#d32f2f", "#ff8f00", "#ffd54f", "#2e7d32", "#1976d2"], desc: "Rich vintage C9 Christmas multicolor" },
@@ -253,35 +256,72 @@ const WLED_EFFECT_META = {
 
 const DEFAULT_WLED_HOLIDAY_THEMES = [
   {
-    id: "christmas_red_green_twinkle",
-    name: "Classic Red & Green Twinkle",
+    id: "christmas_pure_red_green_chase",
+    name: "Pure Red & Green Chase",
+    holiday_ids: ["christmas"],
+    icon: "mdi:string-lights",
+    swatch: "#d50000",
+    colors: ["#ff0000", "#00dc00", "#ff0000", "#00dc00"],
+    rgb_color: [255, 0, 0],
+    wled_colors: [[255, 0, 0], [0, 220, 0], [0, 0, 0]],
+    light_mode: "effect",
+    effect: "Chase 2",
+    wled_palette: "* Colors 1&2",
+    effect_speed: 90,
+    effect_intensity: 155,
+    brightness_pct: 100,
+    description: "Strictly pure red and pure green chasing cleanly (zero yellow or gold).",
+  },
+  {
+    id: "christmas_pure_red_green_twinkle",
+    name: "Pure Red & Green Twinkle",
     holiday_ids: ["christmas"],
     icon: "mdi:pine-tree",
     swatch: "#c62828",
-    colors: ["#d50000", "#1b5e20", "#ffca28", "#b71c1c", "#2e7d32"],
+    colors: ["#ff0000", "#00dc00", "#ff0000", "#00dc00"],
+    rgb_color: [255, 0, 0],
+    wled_colors: [[255, 0, 0], [0, 220, 0], [0, 0, 0]],
     light_mode: "effect",
     effect: "Twinklefox",
-    wled_palette: "Jul",
-    effect_speed: 90,
+    wled_palette: "* Colors Only",
+    effect_speed: 85,
     effect_intensity: 165,
     brightness_pct: 100,
-    description: "Traditional Christmas crimson, holly green, and warm gold twinkling gently.",
+    description: "Strictly pure red and holly green twinkling smoothly (zero yellow/orange bleed).",
   },
   {
-    id: "christmas_jul_chase",
-    name: "Christmas Red & Green Chase",
+    id: "christmas_pure_red_green_white",
+    name: "Pure Red, Green & White Chase",
     holiday_ids: ["christmas"],
     icon: "mdi:string-lights",
-    swatch: "#b71c1c",
-    colors: ["#d50000", "#2e7d32", "#ffca28", "#c62828"],
-    rgb_color: [220, 20, 20],
+    swatch: "#2e7d32",
+    colors: ["#ff0000", "#00dc00", "#fff0d8"],
+    rgb_color: [255, 0, 0],
+    wled_colors: [[255, 0, 0], [0, 220, 0], [255, 235, 200]],
     light_mode: "effect",
-    effect: "Stream 2",
-    wled_palette: "Jul",
+    effect: "Chase 3",
+    wled_palette: "* Colors Only",
     effect_speed: 85,
+    effect_intensity: 155,
+    brightness_pct: 100,
+    description: "Crisp 3-color alternating pure red, holly green, and warm white chase.",
+  },
+  {
+    id: "christmas_pure_candy_cane",
+    name: "Pure Candy Cane Chase",
+    holiday_ids: ["christmas"],
+    icon: "mdi:candycane",
+    swatch: "#e53935",
+    colors: ["#ff0000", "#ffffff", "#ff0000", "#ffffff"],
+    rgb_color: [255, 0, 0],
+    wled_colors: [[255, 0, 0], [255, 245, 240], [0, 0, 0]],
+    light_mode: "effect",
+    effect: "Chase 2",
+    wled_palette: "* Colors 1&2",
+    effect_speed: 90,
     effect_intensity: 150,
     brightness_pct: 100,
-    description: "Festive red, holly-green, and warm-gold bands chasing smoothly.",
+    description: "Strictly peppermint red and crisp white stripes chasing along the roofline.",
   },
   {
     id: "christmas_c9_twinkle",
@@ -1573,11 +1613,24 @@ class PassableLightingCard extends LitElement {
     intensity = null,
     kelvin = 2700,
     rgb = null,
+    wledColors = null,
     brightness = 100,
   }) {
-    const isWhite = mode === "color_temp" || (mode === "effect" && String(effect || "").toLowerCase() === "solid" && !rgb);
+    const isWhite = mode === "color_temp" || (mode === "effect" && String(effect || "").toLowerCase() === "solid" && !rgb && !(Array.isArray(wledColors) && wledColors.length));
     const isRgb = mode === "rgb";
     const effMeta = isWhite || isRgb ? WLED_EFFECT_META.solid : this._getWledEffectMeta(effect);
+    const nonBlackSlots = Array.isArray(wledColors)
+      ? wledColors
+          .filter((c) => Array.isArray(c) && c.length >= 3 && (Number(c[0]) + Number(c[1]) + Number(c[2]) > 0))
+          .map((c) => this._rgbToHex(c))
+      : [];
+    const usesSlots = !isWhite && !isRgb && nonBlackSlots.length > 0 && (
+      effMeta.tag === "Color Slot" ||
+      String(palette || "").startsWith("*") ||
+      !palette ||
+      String(palette || "").toLowerCase() === "default"
+    );
+
     const palMeta = isWhite
       ? {
           colors: [this._kelvinToPreviewHex(kelvin), "#fff8e1", this._kelvinToPreviewHex(kelvin)],
@@ -1587,6 +1640,11 @@ class PassableLightingCard extends LitElement {
       ? {
           colors: [this._rgbToHex(rgb || [255, 140, 0]), this._rgbToHex(rgb || [255, 140, 0])],
           desc: `Solid RGB color ${JSON.stringify(rgb || [255, 140, 0])}`,
+        }
+      : usesSlots
+      ? {
+          colors: nonBlackSlots,
+          desc: `Exact WLED Color Slots (${nonBlackSlots.length} pure color${nonBlackSlots.length === 1 ? "" : "s"}, zero gradient bleed)`,
         }
       : this._getWledPaletteMeta(palette, rgb);
 
@@ -2033,6 +2091,7 @@ class PassableLightingCard extends LitElement {
           "brightness_pct",
           "color_temp_kelvin",
           "rgb_color",
+          "wled_colors",
         ].forEach((k) => {
           if (themeObj[k] !== undefined && themeObj[k] !== null && themeObj[k] !== "") {
             payload[k] = themeObj[k];
@@ -5715,6 +5774,7 @@ class PassableLightingCard extends LitElement {
       wled_preset: h.wled_preset || "",
       wled_palette_entity: h.wled_palette_entity || "",
       wled_palette: h.wled_palette || "",
+      wled_colors: Array.isArray(h.wled_colors) ? h.wled_colors.map((c) => [...c]) : [],
       effect: h.effect || "",
       fallback_effect: h.fallback_effect || "",
       effect_speed: h.effect_speed ?? null,
@@ -5793,6 +5853,7 @@ class PassableLightingCard extends LitElement {
         wled_preset: prev.wled_preset ?? "",
         wled_palette_entity: defaultPaletteEnt,
         wled_palette: prev.wled_palette ?? "",
+        wled_colors: Array.isArray(prev.wled_colors) ? prev.wled_colors.map((c) => [...c]) : [],
         effect: prev.effect ?? "",
         fallback_effect: prev.fallback_effect ?? "",
         effect_speed: prev.effect_speed ?? null,
@@ -6133,12 +6194,16 @@ class PassableLightingCard extends LitElement {
         patch.color_temp_kelvin = theme.color_temp_kelvin || 2700;
         patch.effect = "";
         patch.wled_palette = "";
+        patch.wled_colors = [];
       } else {
         patch.effect = theme.effect || "";
         patch.wled_palette = theme.wled_palette || "";
         if (theme.effect_speed != null) patch.effect_speed = theme.effect_speed;
         if (theme.effect_intensity != null) patch.effect_intensity = theme.effect_intensity;
         if (Array.isArray(theme.rgb_color)) patch.rgb_color = [...theme.rgb_color];
+        patch.wled_colors = Array.isArray(theme.wled_colors)
+          ? theme.wled_colors.map((c) => [...c])
+          : [];
       }
       onBatchChange(patch);
     };
@@ -6231,6 +6296,7 @@ class PassableLightingCard extends LitElement {
               intensity: cfgObj.effect_intensity,
               kelvin: cfgObj.color_temp_kelvin || 2700,
               rgb: cfgObj.rgb_color || null,
+              wledColors: cfgObj.wled_colors || null,
               brightness: cfgObj.brightness_pct ?? 100,
             })
           : ""}
@@ -6515,12 +6581,90 @@ class PassableLightingCard extends LitElement {
                             <input
                               type="text"
                               class="room-cfg-input"
-                              placeholder="Optional WLED palette (e.g. C9 New, Fire, Red & Blue)"
+                              placeholder="Optional WLED palette (e.g. * Colors 1&2, * Colors Only, C9 New)"
                               .value=${cfgObj.wled_palette || ""}
                               @input=${(ev) => onFieldChange("wled_palette", ev.target.value)}
                             />
                           </div>
                         `
+                      : ""}
+                    ${isWledCapable &&
+                    ((Array.isArray(cfgObj.wled_colors) && cfgObj.wled_colors.length > 0) ||
+                      this._getWledEffectMeta(cfgObj.effect).tag === "Color Slot" ||
+                      String(cfgObj.wled_palette || "").startsWith("*"))
+                      ? (() => {
+                          const slots = [
+                            Array.isArray(cfgObj.wled_colors?.[0]) ? cfgObj.wled_colors[0] : (cfgObj.rgb_color || [255, 0, 0]),
+                            Array.isArray(cfgObj.wled_colors?.[1]) ? cfgObj.wled_colors[1] : [0, 220, 0],
+                            Array.isArray(cfgObj.wled_colors?.[2]) ? cfgObj.wled_colors[2] : [0, 0, 0],
+                          ];
+                          const slot3On = slots[2][0] + slots[2][1] + slots[2][2] > 0;
+                          const updateSlot = (idx, rgbArr) => {
+                            const next = slots.map((s) => [...s]);
+                            next[idx] = rgbArr;
+                            onBatchChange({ wled_colors: next, rgb_color: [...next[0]] });
+                          };
+                          return html`
+                            <div class="room-cfg-field wled-slots-card">
+                              <div class="wled-group-head">
+                                <span class="room-cfg-label">WLED Color Slots (Exact Colors — No Bleed)</span>
+                                ${Array.isArray(cfgObj.wled_colors) && cfgObj.wled_colors.length > 0
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        class="wled-inline-link"
+                                        @click=${() => onFieldChange("wled_colors", [])}
+                                      >
+                                        Clear Slots
+                                      </button>
+                                    `
+                                  : ""}
+                              </div>
+                              <div class="wled-color-slots-grid">
+                                <div class="wled-color-slot-box">
+                                  <span class="room-cfg-help">Color 1 (Primary)</span>
+                                  <input
+                                    type="color"
+                                    class="room-cfg-color"
+                                    .value=${this._rgbToHex(slots[0])}
+                                    @input=${(ev) => updateSlot(0, this._hexToRgb(ev.target.value))}
+                                  />
+                                </div>
+                                <div class="wled-color-slot-box">
+                                  <span class="room-cfg-help">Color 2 (Secondary)</span>
+                                  <input
+                                    type="color"
+                                    class="room-cfg-color"
+                                    .value=${this._rgbToHex(slots[1])}
+                                    @input=${(ev) => updateSlot(1, this._hexToRgb(ev.target.value))}
+                                  />
+                                </div>
+                                <div class="wled-color-slot-box">
+                                  <div class="wled-group-head">
+                                    <span class="room-cfg-help">Color 3</span>
+                                    <button
+                                      type="button"
+                                      class="wled-inline-link"
+                                      @click=${() => updateSlot(2, slot3On ? [0, 0, 0] : [255, 235, 200])}
+                                    >
+                                      ${slot3On ? "Off" : "Add"}
+                                    </button>
+                                  </div>
+                                  ${slot3On
+                                    ? html`
+                                        <input
+                                          type="color"
+                                          class="room-cfg-color"
+                                          .value=${this._rgbToHex(slots[2])}
+                                          @input=${(ev) => updateSlot(2, this._hexToRgb(ev.target.value))}
+                                        />
+                                      `
+                                    : html`<span class="wled-slot-off-pill">Unused (2-Color)</span>`}
+                                </div>
+                              </div>
+                            </div>
+                          `;
+                        })()
                       : ""}
                     ${isWledCapable || cfgObj.effect_speed != null || cfgObj.effect_intensity != null
                       ? html`
@@ -11638,6 +11782,33 @@ class PassableLightingCard extends LitElement {
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
+      }
+      .wled-slots-card {
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+      }
+      .wled-color-slots-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .wled-color-slot-box {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .wled-slot-off-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 34px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px dashed color-mix(in srgb, var(--m3-outline-variant) 75%, transparent);
+        font-size: 0.68rem;
+        font-weight: 600;
+        color: var(--m3-on-surface-variant);
       }
       @media (prefers-reduced-motion: reduce) {
         .wled-preview-strip .wled-preview-dot,
