@@ -1254,21 +1254,62 @@ class HolidayLightingCoordinator:
             "effect": clean_eff,
             "brightness_pct": brightness_pct,
         }
-        # Only pass RGB alongside effect when palette relies on primary color slots
+        # On RGBWW/RGBW strips, exit color_temp mode and zero out white diodes so colors are never washed out
+        light_st = self.hass.states.get(light_id)
+        supported_modes = set(
+            str(m).lower() for m in ((light_st.attributes.get("supported_color_modes") or []) if light_st else [])
+        )
+        curr_color_mode = str(light_st.attributes.get("color_mode") or "").lower() if light_st else ""
+
         raw_rgb = cfg.get("rgb_color")
+        if not (isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) >= 3):
+            # Derive a sensible non-white primary color from theme swatch/colors if exiting color_temp
+            colors_list = cfg.get("colors")
+            swatch_hex = (
+                colors_list[0]
+                if isinstance(colors_list, (list, tuple)) and colors_list
+                else cfg.get("swatch")
+            )
+            if isinstance(swatch_hex, str) and swatch_hex.startswith("#") and len(swatch_hex) == 7:
+                try:
+                    raw_rgb = [
+                        int(swatch_hex[1:3], 16),
+                        int(swatch_hex[3:5], 16),
+                        int(swatch_hex[5:7], 16),
+                    ]
+                except ValueError:
+                    raw_rgb = None
+
         palette_uses_primary = (
             not pal_val
             or pal_val.lower() == "default"
             or pal_val.startswith("*")
             or bool(cfg.get("use_effect_rgb"))
         )
-        if (
-            palette_uses_primary
-            and isinstance(raw_rgb, (list, tuple))
-            and len(raw_rgb) >= 3
-            and (companions.get("is_wled") or bool(cfg.get("use_effect_rgb")))
-        ):
-            svc_data["rgb_color"] = [int(raw_rgb[0]), int(raw_rgb[1]), int(raw_rgb[2])]
+        needs_exit_white = curr_color_mode == "color_temp" and (
+            "rgbww" in supported_modes or "rgbw" in supported_modes or companions.get("is_wled")
+        )
+        should_send_color = (
+            companions.get("is_wled")
+            and (
+                needs_exit_white
+                or palette_uses_primary
+                or (isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) >= 3 and cfg.get("rgb_color") is not None)
+            )
+        ) or (bool(cfg.get("use_effect_rgb")) and isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) >= 3)
+
+        if should_send_color:
+            rgb_triplet = (
+                [int(raw_rgb[0]), int(raw_rgb[1]), int(raw_rgb[2])]
+                if isinstance(raw_rgb, (list, tuple)) and len(raw_rgb) >= 3
+                else [255, 140, 20]
+            )
+            if "rgbww" in supported_modes:
+                svc_data["rgbww_color"] = [rgb_triplet[0], rgb_triplet[1], rgb_triplet[2], 0, 0]
+            elif "rgbw" in supported_modes:
+                svc_data["rgbw_color"] = [rgb_triplet[0], rgb_triplet[1], rgb_triplet[2], 0]
+            else:
+                svc_data["rgb_color"] = rgb_triplet
 
         try:
             await self.hass.services.async_call(

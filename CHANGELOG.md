@@ -2,6 +2,12 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.19.1] - 2026-12-13
+
+### Fixed
+- **RGBWW White-Channel Reset on WLED Animations**: When switching an RGBWW/RGBW WLED controller from `color_temp` warm/cool white to an animated effect, `holiday_lighting.py` now cleanly exits `color_temp` mode and zeros out the dedicated white diodes (`rgbww_color: [R, G, B, 0, 0]`) so colors are never washed out in white.
+- **100% Palette-Driven Holiday Chase & Sparkle Themes**: Replaced slot-color-only effects (`Chase 2`, `Chase 3`, `Running Dual`, `Solid Glitter`, `Candle Multi`, `Heartbeat`, `Fire Flicker`) in curated WLED holiday themes with palette-driven equivalents (`Stream 2`, `Stream`, `Glitter`, `Fairytwinkle`, `Fire 2012`, `Bpm`) and labeled slot-color-only effects with a `Color Slot` badge in `passable-lighting-card`.
+
 ## [2.19.0] - 2026-12-13
 
 ### Added
