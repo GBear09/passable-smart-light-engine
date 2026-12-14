@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.18.0";
+const CARD_VERSION = "2.19.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -56,44 +56,56 @@ const RESET_TYPE_OPTIONS = [
 
 const CURATED_WLED_EFFECTS = [
   "Twinklefox",
-  "Fire 2012",
-  "Candle Multi",
+  "Chase 2",
   "Colorwaves",
+  "Fairytwinkle",
+  "Solid Glitter",
+  "Colortwinkles",
+  "Twinklecat",
+  "Running Dual",
+  "Candle Multi",
+  "Glitter",
+  "Fairy",
+  "Aurora",
+  "Fire 2012",
+  "Fire Flicker",
   "Fireworks Starburst",
   "Fireworks 1D",
-  "Chase 2",
   "Chase 3",
   "Halloween Eyes",
   "Dancing Shadows",
   "Lightning",
   "Heartbeat",
-  "Glitter",
-  "Solid Glitter",
   "Sparkle+",
   "Rainbow",
   "Breathe",
   "Shimmer",
   "Candle",
-  "Fairy",
-  "Fairytwinkle",
-  "Colortwinkles",
   "Meteor",
-  "Aurora",
   "Pacifica",
 ];
 
 const CURATED_WLED_PALETTES = [
-  "Default",
-  "C9 New",
-  "C9",
   "Jul",
+  "C9 New",
+  "C9 2",
+  "C9",
+  "Candy",
   "Candy2",
+  "Breeze",
+  "Cloud",
+  "Ocean",
+  "Forest",
+  "Vintage",
+  "Grintage",
+  "Aurora",
   "Fire",
   "Autumn",
   "Lava",
   "Orangery",
   "Toxy Reaf",
   "Sunset",
+  "Sunset 2",
   "Party",
   "Yelblu Hot",
   "Red & Blue",
@@ -101,42 +113,218 @@ const CURATED_WLED_PALETTES = [
   "Pink Candy",
   "Sakura",
   "Magenta",
-  "Forest",
   "Rivendell",
   "Rainbow",
-  "Aurora",
   "Pastel",
+  "Default",
   "* Color 1",
   "* Colors 1&2",
   "* Color Gradient",
 ];
 
+const WLED_PALETTE_META = {
+  "default": { colors: ["#ffab40", "#ffe082", "#ffffff"], desc: "Controller default primary color(s)" },
+  "* color 1": { colors: ["#ff9800", "#ffb74d", "#ff9800"], desc: "Uses your selected primary RGB color only" },
+  "* colors 1&2": { colors: ["#ff5252", "#448aff"], desc: "Alternates between your primary & secondary RGB colors" },
+  "* color gradient": { colors: ["#ff5252", "#ffab40", "#448aff"], desc: "Smooth gradient across your chosen RGB colors" },
+  "* colors only": { colors: ["#ff5252", "#69f0ae", "#448aff"], desc: "Uses only your custom 1–3 RGB slots" },
+  "* random cycle": { colors: ["#ff1744", "#ffea00", "#00e676", "#2979ff", "#d500f9"], desc: "Continuously cycles through random palettes" },
+  "jul": { colors: ["#d50000", "#1b5e20", "#ffca28", "#b71c1c", "#2e7d32"], desc: "Classic Christmas crimson, holly green & warm gold" },
+  "c9 new": { colors: ["#ff1e00", "#ff8c00", "#fff4d2", "#00c853", "#1565ff"], desc: "Classic multicolor C9 bulbs: red, amber, warm white, green & blue" },
+  "c9": { colors: ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5"], desc: "Traditional saturated C9 Christmas bulbs" },
+  "c9 2": { colors: ["#d32f2f", "#ff8f00", "#ffd54f", "#2e7d32", "#1976d2"], desc: "Rich vintage C9 Christmas multicolor" },
+  "candy": { colors: ["#ff1744", "#ffffff", "#d50000", "#fff0f3"], desc: "Crisp peppermint red and snow white" },
+  "candy2": { colors: ["#e53935", "#ffffff", "#ff5252", "#f1f8e9"], desc: "Bold candy-cane crimson, bright white & soft mint" },
+  "forest": { colors: ["#0b3d0b", "#1b5e20", "#2e7d32", "#66bb6a", "#a5d6a7"], desc: "Deep pine, evergreen, and emerald holly greens" },
+  "breeze": { colors: ["#0288d1", "#4fc3f7", "#e1f5fe", "#ffffff"], desc: "Icy winter sky blue, frost cyan & snow white" },
+  "cloud": { colors: ["#ffffff", "#b3e5fc", "#4fc3f7", "#e1f5fe"], desc: "Soft snow white and pale winter sky blue" },
+  "ocean": { colors: ["#0d47a1", "#1976d2", "#4fc3f7", "#e0f7fa"], desc: "Deep royal blue, ocean azure & crisp white foam" },
+  "atlantica": { colors: ["#006064", "#00acc1", "#4dd0e1", "#b2ebf2"], desc: "Arctic teal, glacier blue & seafoam" },
+  "aurora": { colors: ["#00e676", "#00bcd4", "#3f51b5", "#8e24aa"], desc: "Northern lights emerald, arctic teal & twilight violet" },
+  "aurora 2": { colors: ["#1de9b6", "#00b0ff", "#651fff", "#d500f9"], desc: "Vivid polar teal, electric blue & aurora magenta" },
+  "icefire": { colors: ["#0d47a1", "#29b6f6", "#ffffff", "#ff8f00", "#d50000"], desc: "Frosty icy blue & snow white contrasted with fiery amber" },
+  "vintage": { colors: ["#ffe0b2", "#ffca28", "#ff8a65", "#8d6e63"], desc: "Warm antique gold, soft candle amber & creamy white" },
+  "grintage": { colors: ["#c62828", "#ffb300", "#2e7d32", "#8d6e63"], desc: "Whimsical vintage holiday reds, antique gold & muted green" },
+  "fire": { colors: ["#3e0000", "#d50000", "#ff6d00", "#ffca28", "#fff8e1"], desc: "Flickering cauldron crimson, bright flame orange & yellow" },
+  "lava": { colors: ["#1a0000", "#b71c1c", "#ff3d00", "#ff9100", "#ffd54f"], desc: "Deep molten red, volcanic orange & hot ember gold" },
+  "autumn": { colors: ["#8d2b0b", "#d84315", "#ff8f00", "#ffd54f", "#5d4037"], desc: "Rich harvest rust, pumpkin orange & warm golden amber" },
+  "orangery": { colors: ["#bf360c", "#ef6c00", "#ffa726", "#ffe0b2"], desc: "Warm tangerine, copper & sunlit harvest orange" },
+  "sunset": { colors: ["#4a148c", "#c62828", "#ef6c00", "#fbc02d"], desc: "Twilight purple fading into crimson, orange & gold" },
+  "sunset 2": { colors: ["#311b92", "#9c27b0", "#ff6d00", "#ffab00"], desc: "Witchy twilight violet, deep purple & pumpkin orange" },
+  "toxy reaf": { colors: ["#76ff03", "#2e7d32", "#7b1fa2", "#1a237e"], desc: "Spooky toxic slime green & haunted midnight purple" },
+  "party": { colors: ["#ff1744", "#ffea00", "#00e5ff", "#d500f9", "#ff6d00"], desc: "Energetic celebration magenta, electric cyan, gold & red" },
+  "rainbow": { colors: ["#ff1744", "#ff9100", "#ffea00", "#00e676", "#2979ff", "#d500f9"], desc: "Full vivid rainbow spectrum" },
+  "rainbow bands": { colors: ["#ff1744", "#ffea00", "#00e676", "#2979ff", "#d500f9"], desc: "Stepped rainbow stripes with dark separation" },
+  "yelblu hot": { colors: ["#fff8e1", "#ffd54f", "#ffb300", "#1e88e5"], desc: "Champagne gold, sparkling white & midnight blue" },
+  "yelblu": { colors: ["#ffeb3b", "#fbc02d", "#1e88e5", "#0d47a1"], desc: "Bright sunny yellow and bold royal blue" },
+  "yelmag": { colors: ["#ffea00", "#ff9100", "#e91e63", "#880e4f"], desc: "Golden yellow blending into rich magenta" },
+  "yellowout": { colors: ["#fffde7", "#ffee58", "#fbc02d", "#f57f17"], desc: "Luminous sunlit gold and warm yellow" },
+  "red & blue": { colors: ["#d50000", "#ffffff", "#1565c0"], desc: "Patriotic crimson red, crisp white & royal blue" },
+  "rewhi": { colors: ["#d50000", "#ffffff", "#ff5252", "#ffffff"], desc: "Classic red and crisp white contrast" },
+  "red tide": { colors: ["#b71c1c", "#ff5252", "#ffffff", "#1976d2"], desc: "Deep crimson waves with white and blue accents" },
+  "red flash": { colors: ["#d50000", "#ff1744", "#ff8a80", "#ffffff"], desc: "High-energy crimson and bright white flashes" },
+  "red shift": { colors: ["#4a001f", "#b71c1c", "#ff1744", "#ff80ab"], desc: "Deep burgundy shifting through vivid red to rose" },
+  "red reaf": { colors: ["#880e4f", "#d81b60", "#ff5252", "#ffab91"], desc: "Coral red, ruby & warm rose tones" },
+  "blink red": { colors: ["#d50000", "#212121", "#ff1744"], desc: "Bold red pulses with dark contrast" },
+  "pink candy": { colors: ["#d81b60", "#ff80ab", "#fce4ec", "#c2185b"], desc: "Romantic rose pink, blush & rich berry" },
+  "sakura": { colors: ["#f48fb1", "#fce4ec", "#ec407a", "#ffffff"], desc: "Delicate cherry-blossom pink & warm white" },
+  "light pink": { colors: ["#fce4ec", "#f8bbd0", "#f48fb1", "#ffffff"], desc: "Soft pastel blush pink & snow white" },
+  "magenta": { colors: ["#6a1b9a", "#ad1457", "#e91e63", "#ff80ab"], desc: "Velvet magenta, fuchsia & deep violet" },
+  "magred": { colors: ["#880e4f", "#c2185b", "#d50000", "#ff5252"], desc: "Rich magenta blending into ruby crimson" },
+  "pastel": { colors: ["#f8bbd0", "#fff59d", "#b2dfdb", "#d1c4e9"], desc: "Soft Easter/spring pink, buttercup, mint & lavender" },
+  "sherbet": { colors: ["#ffab91", "#ffcc80", "#f48fb1", "#ce93d8"], desc: "Sweet peach, creamsicle orange & berry sorbet" },
+  "rivendell": { colors: ["#1b5e20", "#43a047", "#a5d6a7", "#ffe082"], desc: "Woodland emerald, sage green & soft sunlit gold" },
+  "beech": { colors: ["#2e7d32", "#7cb342", "#dce775", "#ffb74d"], desc: "Leafy spring green, lime & warm golden amber" },
+  "landscape": { colors: ["#1b5e20", "#66bb6a", "#81d4fa", "#fff59d"], desc: "Meadow green, sky blue & sunlit cream" },
+  "departure": { colors: ["#263238", "#00897b", "#80cbc4", "#e0f2f1"], desc: "Deep forest slate to serene seafoam teal" },
+  "april night": { colors: ["#0d1b2a", "#1b4965", "#5fa8d3", "#cae9ff"], desc: "Cool spring midnight blue & moonlit frost" },
+  "aqua flash": { colors: ["#006064", "#00e5ff", "#e0f7fa", "#ffffff"], desc: "Electric aqua cyan with bright white glints" },
+  "beach": { colors: ["#ffe082", "#4fc3f7", "#00acc1", "#fff8e1"], desc: "Warm golden sand and tropical turquoise" },
+  "cyane": { colors: ["#006064", "#00bcd4", "#18ffff", "#84ffff"], desc: "Pure luminous cyan and turquoise" },
+  "drywet": { colors: ["#8d6e63", "#ffb74d", "#4fc3f7", "#0288d1"], desc: "Earthy desert amber meeting cool ocean blue" },
+  "fairy reaf": { colors: ["#00bfa5", "#64ffda", "#ea80fc", "#ff80ab"], desc: "Magical mint teal, fairy lilac & soft pink" },
+  "hult": { colors: ["#7b1fa2", "#e91e63", "#00bcd4", "#64ffda"], desc: "Vibrant neon synthwave violet, pink & cyan" },
+  "hult 64": { colors: ["#6a1b9a", "#f50057", "#00e5ff", "#ffd600"], desc: "High-contrast retro neon magenta, cyan & gold" },
+  "lite light": { colors: ["#fffde7", "#e1f5fe", "#fce4ec", "#ffffff"], desc: "Airy bright whites with whisper-soft tints" },
+  "orange & teal": { colors: ["#ff6d00", "#ffab40", "#00897b", "#00e5ff"], desc: "Cinematic warm amber orange & cool teal" },
+  "retro clown": { colors: ["#ff1744", "#ffea00", "#00e676", "#00b0ff", "#ff4081"], desc: "Playful carnival primary colors" },
+  "semi blue": { colors: ["#0d47a1", "#42a5f5", "#e3f2fd", "#ffffff"], desc: "Clean sapphire blue and bright ice white" },
+  "splash": { colors: ["#00e5ff", "#76ff03", "#ffea00", "#ff4081"], desc: "Bright summery pool splash hues" },
+  "temperature": { colors: ["#1565c0", "#29b6f6", "#ffca28", "#ff6d00", "#d50000"], desc: "Cool blue transitioning through amber to warm red" },
+  "tertiary": { colors: ["#ff6d00", "#76ff03", "#651fff"], desc: "Bold orange, chartreuse green & deep violet" },
+  "tiamat": { colors: ["#d50000", "#00e676", "#2979ff", "#ffd600", "#aa00ff"], desc: "Dramatic jewel-toned multicolor spectrum" },
+  "traffic light": { colors: ["#d50000", "#ffea00", "#00c853"], desc: "Bold red, yellow & green blocks" },
+  "analogous": { colors: ["#ff5252", "#ff9100", "#ffd740", "#ff4081"], desc: "Harmonious neighboring warm sunset tones" },
+};
+
+const WLED_EFFECT_META = {
+  "solid": { motion: "solid", tag: "Static", desc: "Steady non-animated architectural light (ideal for warm white)." },
+  "twinklefox": { motion: "twinkle", tag: "Twinkle", desc: "Soft random stars smoothly fading in and out across the roofline." },
+  "twinklecat": { motion: "twinkle", tag: "Twinkle", desc: "Crisp falling/twinkling starlight droplets with dark sky contrast." },
+  "colortwinkles": { motion: "twinkle", tag: "Twinkle", desc: "Individual bulbs gently brightening and fading in vintage rhythm." },
+  "fairy": { motion: "twinkle", tag: "Twinkle", desc: "Nostalgic fairy-light shimmer cycling softly through palette colors." },
+  "fairytwinkle": { motion: "twinkle", tag: "Twinkle", desc: "Delicate twinkling fairy lights with gentle warm sparkle." },
+  "twinkle": { motion: "twinkle", tag: "Twinkle", desc: "Random individual LEDs blinking on and off like holiday lights." },
+  "twinkleup": { motion: "twinkle", tag: "Twinkle", desc: "Sparkling twinkles that brighten rapidly then fade gently." },
+  "chase 2": { motion: "chase", tag: "Chase", desc: "Two-color segments gliding smoothly along the eaves." },
+  "chase 3": { motion: "chase", tag: "Chase", desc: "Three-color repeating bands chasing evenly across the house." },
+  "chase": { motion: "chase", tag: "Chase", desc: "Classic marquee running chase animation." },
+  "chase rainbow": { motion: "chase", tag: "Chase", desc: "Running chase cycling smoothly through rainbow colors." },
+  "running dual": { motion: "chase", tag: "Chase", desc: "Alternating stripes smoothly gliding in sync along the strip." },
+  "running": { motion: "chase", tag: "Chase", desc: "Smooth sine-wave stripes running steadily down the roofline." },
+  "theater": { motion: "chase", tag: "Chase", desc: "Classic theater-marquee chasing dots." },
+  "colorwaves": { motion: "wave", tag: "Wave", desc: "Silky, slow-rolling waves of blended palette colors." },
+  "aurora": { motion: "wave", tag: "Wave", desc: "Flowing northern-lights curtains drifting gently across the eaves." },
+  "pacifica": { motion: "wave", tag: "Wave", desc: "Calm, layered ocean waves rising and falling smoothly." },
+  "gradient": { motion: "wave", tag: "Wave", desc: "Smooth color gradient slowly drifting across the roofline." },
+  "rainbow": { motion: "wave", tag: "Wave", desc: "Continuous full-spectrum rainbow sweep." },
+  "pride 2015": { motion: "wave", tag: "Wave", desc: "Rich, ever-shifting saturated ribbons of color." },
+  "lake": { motion: "wave", tag: "Wave", desc: "Gentle shimmering water reflections." },
+  "flow": { motion: "wave", tag: "Wave", desc: "Smooth continuous river of palette colors." },
+  "solid glitter": { motion: "sparkle", tag: "Sparkle", desc: "Steady architectural base accented with subtle twinkling white glints." },
+  "glitter": { motion: "sparkle", tag: "Sparkle", desc: "Rich palette backdrop overlaid with crisp white diamond sparkles." },
+  "sparkle": { motion: "sparkle", tag: "Sparkle", desc: "Individual bright sparks flashing randomly along the roofline." },
+  "sparkle+": { motion: "sparkle", tag: "Sparkle", desc: "Lively dense celebratory sparkles across the strip." },
+  "sparkle dark": { motion: "sparkle", tag: "Sparkle", desc: "Bright flashes emerging cleanly from a dark backdrop." },
+  "shimmer": { motion: "sparkle", tag: "Sparkle", desc: "Soft pearlescent shimmer gently undulating across pixels." },
+  "candle": { motion: "flicker", tag: "Flicker", desc: "Subtle single-flame warm candlelight flicker." },
+  "candle multi": { motion: "flicker", tag: "Flicker", desc: "Independent cozy candle flicker on every pixel across the palette." },
+  "fire 2012": { motion: "flicker", tag: "Flame", desc: "Realistic dancing cauldron / fireplace flames rising and flickering." },
+  "fire flicker": { motion: "flicker", tag: "Flame", desc: "Gentle warm hearth embers softly flickering without harsh flashes." },
+  "halloween eyes": { motion: "flicker", tag: "Spooky", desc: "Pairs of eerie glowing eyes blinking on and off along the dark eaves." },
+  "lightning": { motion: "burst", tag: "Burst", desc: "Moody base glow punctuated by dramatic stormy lightning flashes." },
+  "dancing shadows": { motion: "wave", tag: "Spooky", desc: "Haunted dark shadows drifting and pulsing across lit pixels." },
+  "fireworks starburst": { motion: "burst", tag: "Burst", desc: "Exploding celebratory firework bursts fading into glowing embers." },
+  "fireworks 1d": { motion: "burst", tag: "Burst", desc: "Crisp one-dimensional firework pops bursting outward along the eaves." },
+  "fireworks": { motion: "burst", tag: "Burst", desc: "Random sparkling firework flashes across the strip." },
+  "popcorn": { motion: "burst", tag: "Burst", desc: "Playful bright pops launching and settling softly." },
+  "heartbeat": { motion: "breathe", tag: "Pulse", desc: "Romantic rhythmic double-beat pulse across the roofline." },
+  "breathe": { motion: "breathe", tag: "Calm", desc: "Slow, peaceful inhale/exhale brightness fade." },
+  "fade": { motion: "breathe", tag: "Calm", desc: "Smooth gentle crossfade through the entire palette." },
+  "meteor": { motion: "sweep", tag: "Sweep", desc: "Bright shooting-star meteors streaking with glowing trails." },
+  "scanner": { motion: "sweep", tag: "Sweep", desc: "Glowing beam sweeping smoothly back and forth." },
+  "sinelon": { motion: "sweep", tag: "Sweep", desc: "Smooth gliding dot leaving a soft fading comet trail." },
+  "bouncing balls": { motion: "sweep", tag: "Playful", desc: "Playful colorful orbs bouncing with gravity across the strip." },
+  "ripple": { motion: "burst", tag: "Ripple", desc: "Expanding circular ripples spreading outward from random drops." },
+  "bpm": { motion: "wave", tag: "Energetic", desc: "Rhythmic pulsing color bands cycling to a steady beat." },
+  "juggle": { motion: "sweep", tag: "Playful", desc: "Multiple weaving colored light dots crossing smoothly in and out." },
+};
+
 const DEFAULT_WLED_HOLIDAY_THEMES = [
   {
-    id: "christmas_c9_twinkle",
-    name: "Christmas C9 Twinkle",
+    id: "christmas_red_green_twinkle",
+    name: "Classic Red & Green Twinkle",
     holiday_ids: ["christmas"],
     icon: "mdi:pine-tree",
-    swatch: "#2e7d32",
+    swatch: "#c62828",
+    colors: ["#d50000", "#1b5e20", "#ffca28", "#b71c1c", "#2e7d32"],
     light_mode: "effect",
     effect: "Twinklefox",
-    wled_palette: "C9 New",
-    effect_speed: 95,
+    wled_palette: "Jul",
+    effect_speed: 90,
     effect_intensity: 165,
     brightness_pct: 100,
+    description: "Traditional Christmas crimson, holly green, and warm gold twinkling gently.",
   },
   {
     id: "christmas_jul_chase",
     name: "Christmas Red & Green Chase",
     holiday_ids: ["christmas"],
     icon: "mdi:string-lights",
-    swatch: "#c62828",
+    swatch: "#b71c1c",
+    colors: ["#d50000", "#2e7d32", "#ffca28", "#c62828"],
     light_mode: "effect",
     effect: "Chase 2",
     wled_palette: "Jul",
     effect_speed: 85,
     effect_intensity: 150,
     brightness_pct: 100,
+    description: "Festive red and holly-green roofline chase gliding smoothly.",
+  },
+  {
+    id: "christmas_c9_twinkle",
+    name: "Christmas C9 Twinkle",
+    holiday_ids: ["christmas"],
+    icon: "mdi:pine-tree",
+    swatch: "#2e7d32",
+    colors: ["#ff1e00", "#ff8c00", "#fff4d2", "#00c853", "#1565ff"],
+    light_mode: "effect",
+    effect: "Twinklefox",
+    wled_palette: "C9 New",
+    effect_speed: 95,
+    effect_intensity: 165,
+    brightness_pct: 100,
+    description: "Classic multicolored C9 bulbs twinkling softly.",
+  },
+  {
+    id: "christmas_warm_white_sparkle",
+    name: "Warm White Christmas Sparkle",
+    holiday_ids: ["christmas", "everyday"],
+    icon: "mdi:sparkles",
+    swatch: "#ffca28",
+    colors: ["#ffe0b2", "#fff8e1", "#ffca28", "#ffffff"],
+    light_mode: "effect",
+    effect: "Solid Glitter",
+    wled_palette: "Vintage",
+    effect_speed: 85,
+    effect_intensity: 140,
+    brightness_pct: 95,
+    description: "Warm-white architectural base with diamond sparkles.",
+  },
+  {
+    id: "christmas_winter_wonderland",
+    name: "Winter Wonderland Frost",
+    holiday_ids: ["christmas"],
+    icon: "mdi:snowflake",
+    swatch: "#29b6f6",
+    colors: ["#0288d1", "#4fc3f7", "#e1f5fe", "#ffffff"],
+    light_mode: "effect",
+    effect: "Fairytwinkle",
+    wled_palette: "Breeze",
+    effect_speed: 80,
+    effect_intensity: 155,
+    brightness_pct: 100,
+    description: "Icy blue, frost cyan, and snow-white fairy sparkles.",
   },
   {
     id: "halloween_fire",
@@ -144,25 +332,14 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["halloween"],
     icon: "mdi:fire",
     swatch: "#e65100",
+    colors: ["#4a0000", "#d50000", "#ff6d00", "#ffca28"],
     light_mode: "effect",
     effect: "Fire 2012",
     wled_palette: "Fire",
     effect_speed: 120,
     effect_intensity: 180,
     brightness_pct: 100,
-  },
-  {
-    id: "halloween_eyes",
-    name: "Halloween Eyes",
-    holiday_ids: ["halloween"],
-    icon: "mdi:ghost",
-    swatch: "#6a1b9a",
-    light_mode: "effect",
-    effect: "Halloween Eyes",
-    wled_palette: "Autumn",
-    effect_speed: 110,
-    effect_intensity: 165,
-    brightness_pct: 100,
+    description: "Flickering orange and crimson cauldron flame glow.",
   },
   {
     id: "thanksgiving_autumn_candle",
@@ -170,12 +347,14 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["thanksgiving"],
     icon: "mdi:turkey",
     swatch: "#bf360c",
+    colors: ["#8d2b0b", "#d84315", "#ff8f00", "#ffd54f"],
     light_mode: "effect",
     effect: "Candle Multi",
     wled_palette: "Autumn",
     effect_speed: 90,
     effect_intensity: 150,
     brightness_pct: 95,
+    description: "Warm amber, gold, and harvest orange candlelight.",
   },
   {
     id: "nye_fireworks_party",
@@ -183,12 +362,14 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["new_years_eve"],
     icon: "mdi:firework",
     swatch: "#f9a825",
+    colors: ["#ff1744", "#ffea00", "#00e5ff", "#d500f9"],
     light_mode: "effect",
     effect: "Fireworks Starburst",
     wled_palette: "Party",
     effect_speed: 140,
     effect_intensity: 190,
     brightness_pct: 100,
+    description: "Vibrant multicolored fireworks starbursts.",
   },
   {
     id: "july4_fireworks",
@@ -196,25 +377,14 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["july_4th"],
     icon: "mdi:firework",
     swatch: "#1565c0",
+    colors: ["#d50000", "#ffffff", "#1565c0"],
     light_mode: "effect",
     effect: "Fireworks Starburst",
     wled_palette: "Red & Blue",
     effect_speed: 140,
     effect_intensity: 195,
     brightness_pct: 100,
-  },
-  {
-    id: "memorial_day_waves",
-    name: "Patriotic Tribute Waves",
-    holiday_ids: ["memorial_day", "labor_day"],
-    icon: "mdi:flag-variant",
-    swatch: "#1a3a6e",
-    light_mode: "effect",
-    effect: "Colorwaves",
-    wled_palette: "Red & Blue",
-    effect_speed: 75,
-    effect_intensity: 145,
-    brightness_pct: 100,
+    description: "Red, white, and blue fireworks starbursts.",
   },
   {
     id: "valentines_heartbeat",
@@ -222,12 +392,14 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["valentines_day"],
     icon: "mdi:heart-multiple",
     swatch: "#ad1457",
+    colors: ["#d81b60", "#ff80ab", "#fce4ec", "#c2185b"],
     light_mode: "effect",
     effect: "Heartbeat",
     wled_palette: "Pink Candy",
     effect_speed: 95,
     effect_intensity: 165,
     brightness_pct: 95,
+    description: "Romantic pulsing rose, magenta, and blush pink.",
   },
   {
     id: "st_patricks_emerald",
@@ -235,12 +407,14 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["st_patricks_day"],
     icon: "mdi:clover",
     swatch: "#2e7d32",
+    colors: ["#0b3d0b", "#1b5e20", "#43a047", "#81c784"],
     light_mode: "effect",
     effect: "Colorwaves",
     wled_palette: "Forest",
     effect_speed: 95,
     effect_intensity: 160,
     brightness_pct: 100,
+    description: "Lush emerald and Kelly green flowing waves.",
   },
   {
     id: "architectural_warm_white",
@@ -248,11 +422,13 @@ const DEFAULT_WLED_HOLIDAY_THEMES = [
     holiday_ids: ["everyday"],
     icon: "mdi:home-lightbulb-outline",
     swatch: "#ffb74d",
+    colors: ["#ffcc80", "#ffe0b2", "#fff3e0"],
     light_mode: "color_temp",
     effect: "Solid",
     wled_palette: "Default",
     color_temp_kelvin: 2700,
     brightness_pct: 65,
+    description: "Clean 2700K architectural accent glow for non-holiday nights.",
   },
 ];
 
@@ -1304,6 +1480,156 @@ class PassableLightingCard extends LitElement {
     }
     const raw = Number(this.hass?.states?.[entId]?.state);
     return Number.isFinite(raw) ? Math.round(raw) : fallback;
+  }
+
+  _getWledPaletteMeta(paletteName, fallbackRgb = null) {
+    const key = String(paletteName || "default").trim().toLowerCase();
+    const found = WLED_PALETTE_META[key];
+    if (found) {
+      if (key.startsWith("*") && Array.isArray(fallbackRgb) && fallbackRgb.length >= 3) {
+        const hex = this._rgbToHex(fallbackRgb);
+        return {
+          colors: key.includes("1&2") || key.includes("gradient") ? [hex, "#fff3e0", "#448aff"] : [hex, hex],
+          desc: found.desc,
+        };
+      }
+      return found;
+    }
+    return {
+      colors: Array.isArray(fallbackRgb) && fallbackRgb.length >= 3 ? [this._rgbToHex(fallbackRgb), "#ffe0b2"] : ["#ffab40", "#4fc3f7", "#ab47bc"],
+      desc: "WLED built-in color palette",
+    };
+  }
+
+  _getWledEffectMeta(effectName) {
+    const raw = String(effectName || "Solid").trim();
+    const key = raw.toLowerCase();
+    if (WLED_EFFECT_META[key]) return WLED_EFFECT_META[key];
+    if (!key || key === "none" || key === "off" || key === "solid") {
+      return WLED_EFFECT_META.solid;
+    }
+    if (key.startsWith("ps ")) {
+      return { motion: "wave", tag: "Physics", desc: "Dynamic WLED physics/audio-reactive particle animation." };
+    }
+    if (key.includes("twinkle") || key.includes("fairy")) {
+      return { motion: "twinkle", tag: "Twinkle", desc: "Individual lights twinkling and fading across the roofline." };
+    }
+    if (key.includes("chase") || key.includes("running") || key.includes("theater") || key.includes("wipe")) {
+      return { motion: "chase", tag: "Chase", desc: "Repeating color bands gliding steadily along the strip." };
+    }
+    if (key.includes("firework") || key.includes("burst") || key.includes("lightning") || key.includes("strobe") || key.includes("ripple")) {
+      return { motion: "burst", tag: "Burst", desc: "Energetic bursts and expanding flashes across the eaves." };
+    }
+    if (key.includes("fire") || key.includes("candle") || key.includes("lava") || key.includes("flicker")) {
+      return { motion: "flicker", tag: "Flicker", desc: "Warm organic flame or candle flicker." };
+    }
+    if (key.includes("sparkle") || key.includes("glitter") || key.includes("shimmer")) {
+      return { motion: "sparkle", tag: "Sparkle", desc: "Crisp twinkling glints over your selected color palette." };
+    }
+    if (key.includes("scan") || key.includes("meteor") || key.includes("sinelon") || key.includes("comet") || key.includes("sweep")) {
+      return { motion: "sweep", tag: "Sweep", desc: "Focused glowing trail sweeping back and forth." };
+    }
+    if (key.includes("breathe") || key.includes("fade") || key.includes("heartbeat") || key.includes("pulse")) {
+      return { motion: "breathe", tag: "Calm", desc: "Gentle rhythmic brightening and fading." };
+    }
+    if (key.includes("noise") || key.includes("wave") || key.includes("rainbow") || key.includes("aurora") || key.includes("plasma") || key.includes("blend") || key.includes("gradient")) {
+      return { motion: "wave", tag: "Wave", desc: "Smooth flowing color transitions across the palette." };
+    }
+    return { motion: "wave", tag: "Animated", desc: "WLED firmware animation driven by your selected palette." };
+  }
+
+  _buildWledGradientCss(colors) {
+    const arr = Array.isArray(colors) && colors.length > 0 ? colors : ["#ffab40", "#ffe0b2"];
+    if (arr.length === 1) return arr[0];
+    return `linear-gradient(90deg, ${arr.join(", ")})`;
+  }
+
+  _kelvinToPreviewHex(kelvin) {
+    const k = Number(kelvin || 2700);
+    if (k <= 2100) return "#ff9e43";
+    if (k <= 2600) return "#ffb969";
+    if (k <= 3100) return "#ffd29b";
+    if (k <= 4200) return "#ffe8c8";
+    return "#f4f8ff";
+  }
+
+  _getWledPaceLabel(speedVal) {
+    if (speedVal === null || speedVal === undefined || speedVal === "") return "";
+    const n = Number(speedVal);
+    if (!Number.isFinite(n)) return "";
+    if (n <= 75) return "Calm";
+    if (n <= 130) return "Balanced";
+    return "Lively";
+  }
+
+  _renderWledLookPreview({
+    mode = "effect",
+    effect = "Solid",
+    palette = "Default",
+    speed = null,
+    intensity = null,
+    kelvin = 2700,
+    rgb = null,
+    brightness = 100,
+  }) {
+    const isWhite = mode === "color_temp" || (mode === "effect" && String(effect || "").toLowerCase() === "solid" && !rgb);
+    const isRgb = mode === "rgb";
+    const effMeta = isWhite || isRgb ? WLED_EFFECT_META.solid : this._getWledEffectMeta(effect);
+    const palMeta = isWhite
+      ? {
+          colors: [this._kelvinToPreviewHex(kelvin), "#fff8e1", this._kelvinToPreviewHex(kelvin)],
+          desc: `${kelvin}K architectural white (${brightness ?? 100}% brightness)`,
+        }
+      : isRgb
+      ? {
+          colors: [this._rgbToHex(rgb || [255, 140, 0]), this._rgbToHex(rgb || [255, 140, 0])],
+          desc: `Solid RGB color ${JSON.stringify(rgb || [255, 140, 0])}`,
+        }
+      : this._getWledPaletteMeta(palette, rgb);
+
+    const colors = palMeta.colors || ["#ffab40", "#ffe0b2"];
+    const gradCss = this._buildWledGradientCss(colors);
+    const pace = !isWhite && !isRgb ? this._getWledPaceLabel(speed) : "";
+    const dots = Array.from({ length: 10 }, (_, idx) => colors[idx % colors.length]);
+    const motionClass = `motion-${effMeta.motion || "solid"}`;
+    const titleLabel = isWhite
+      ? `${kelvin}K Warm White`
+      : isRgb
+      ? "Solid RGB Color"
+      : effect || "Select an Animation";
+
+    return html`
+      <div class="wled-preview-card">
+        <div class="wled-preview-strip ${motionClass}" style="--wled-grad:${gradCss};">
+          <div class="wled-preview-glow" style="background:${gradCss};"></div>
+          <div class="wled-preview-dots">
+            ${dots.map(
+              (c, idx) => html`
+                <span
+                  class="wled-preview-dot"
+                  style="background:${c};box-shadow:0 0 8px ${c};--dot-i:${idx};"
+                ></span>
+              `
+            )}
+          </div>
+        </div>
+        <div class="wled-preview-meta">
+          <div class="wled-preview-title-row">
+            <span class="wled-preview-title">${titleLabel}</span>
+            <span class="wled-preview-tag">${effMeta.tag}</span>
+            ${pace ? html`<span class="wled-preview-tag subtle">${pace}</span>` : ""}
+            ${!isWhite && !isRgb && palette
+              ? html`<span class="wled-preview-tag palette">${palette}</span>`
+              : ""}
+          </div>
+          <div class="wled-preview-desc">
+            ${effMeta.desc}
+            ${!isWhite && !isRgb && palMeta.desc ? html` <strong>Colors:</strong> ${palMeta.desc}.` : ""}
+            ${isWhite || isRgb ? html` ${palMeta.desc}.` : ""}
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   _filterWledOptions(allOptions, curatedOrder, queryStr = "", maxDefault = 14) {
@@ -3027,6 +3353,10 @@ class PassableLightingCard extends LitElement {
     );
     const isSynced = syncSendOn || syncRecvOn;
 
+    const currKelvin = Number(this.hass?.states?.[entityId]?.attributes?.color_temp_kelvin || 2700);
+    const currRgb = this.hass?.states?.[entityId]?.attributes?.rgb_color || null;
+    const currBri = this._getLightPct(entityId) || 100;
+
     return html`
       <div class="light-scenes-tray wled-studio-tray" @click=${(ev) => ev.stopPropagation()}>
         <div class="wled-status-bar">
@@ -3068,6 +3398,17 @@ class PassableLightingCard extends LitElement {
           </div>
         </div>
 
+        ${this._renderWledLookPreview({
+          mode: hasActiveEffect ? "effect" : "color_temp",
+          effect: hasActiveEffect ? currentEffect : "Solid",
+          palette: activePalette || "Default",
+          speed: hasSpeed ? speedVal : null,
+          intensity: hasIntensity ? intensityVal : null,
+          kelvin: currKelvin,
+          rgb: currRgb,
+          brightness: currBri,
+        })}
+
         <div class="scenes-tray-group">
           <div class="wled-group-head">
             <span class="scenes-tray-label">Holiday &amp; Architectural Themes</span>
@@ -3097,15 +3438,24 @@ class PassableLightingCard extends LitElement {
                   (!t.wled_palette ||
                     String(activePalette || "").toLowerCase() === String(t.wled_palette || "").toLowerCase())) ||
                 (t.light_mode === "color_temp" && !hasActiveEffect);
+              const tColors =
+                Array.isArray(t.colors) && t.colors.length > 0
+                  ? t.colors
+                  : this._getWledPaletteMeta(t.wled_palette).colors;
+              const tGrad = this._buildWledGradientCss(tColors);
+              const tSub =
+                t.light_mode === "color_temp"
+                  ? `${t.color_temp_kelvin || 2700}K Solid`
+                  : `${t.effect}${t.wled_palette ? ` · ${t.wled_palette}` : ""}`;
               return html`
                 <button
                   type="button"
-                  class="scene-chip wled-theme-chip ${isThemeActive ? "active" : ""}"
+                  class="scene-chip wled-theme-chip rich ${isThemeActive ? "active" : ""}"
                   @click=${(ev) => this._applyWledThemeLive(entityId, t, ev)}
-                  title=${t.description || t.name}
+                  title="${t.name} (${tSub}) — ${t.description || ""}"
                 >
-                  <span class="wled-swatch-dot" style="background:${t.swatch || "#f59e0b"};"></span>
-                  <span>${t.name}</span>
+                  <span class="wled-grad-pill" style="background:${tGrad};"></span>
+                  <span class="wled-theme-label">${t.name}</span>
                 </button>
               `;
             })}
@@ -3157,13 +3507,16 @@ class PassableLightingCard extends LitElement {
                         const isEffActive =
                           hasActiveEffect &&
                           String(currentEffect).trim().toLowerCase() === eff.toLowerCase();
+                        const em = this._getWledEffectMeta(eff);
                         return html`
                           <button
                             type="button"
-                            class="scene-chip ${isEffActive ? "active" : ""}"
+                            class="scene-chip wled-fx-chip ${isEffActive ? "active" : ""}"
                             @click=${(ev) => this._setLightEffect(entityId, eff, ev)}
+                            title="${eff} (${em.tag}): ${em.desc}"
                           >
-                            ${eff}
+                            <span>${eff}</span>
+                            <span class="wled-chip-mini-tag">${em.tag}</span>
                           </button>
                         `;
                       })
@@ -3196,13 +3549,16 @@ class PassableLightingCard extends LitElement {
                     ? filteredPalettes.map((pal) => {
                         const isPalActive =
                           activePalette && activePalette.toLowerCase() === pal.toLowerCase();
+                        const pm = this._getWledPaletteMeta(pal, currRgb);
                         return html`
                           <button
                             type="button"
-                            class="scene-chip ${isPalActive ? "active" : ""}"
+                            class="scene-chip wled-theme-chip ${isPalActive ? "active" : ""}"
                             @click=${(ev) => this._setWledPalette(entityId, pal, ev)}
+                            title="${pal}: ${pm.desc}"
                           >
-                            ${pal}
+                            <span class="wled-grad-pill" style="background:${this._buildWledGradientCss(pm.colors)};"></span>
+                            <span>${pal}</span>
                           </button>
                         `;
                       })
@@ -5825,7 +6181,7 @@ class PassableLightingCard extends LitElement {
                       `
                     : ""}
                 </div>
-                <div class="holiday-chip-pick-row">
+                <div class="wled-theme-cards-grid">
                   ${visibleThemes.map((t) => {
                     const isSelected =
                       mode === (t.light_mode || "effect") &&
@@ -5833,21 +6189,47 @@ class PassableLightingCard extends LitElement {
                         ? Number(cfgObj.color_temp_kelvin) === Number(t.color_temp_kelvin)
                         : String(cfgObj.effect || "").toLowerCase() === String(t.effect || "").toLowerCase() &&
                           String(cfgObj.wled_palette || "").toLowerCase() === String(t.wled_palette || "").toLowerCase());
+                    const tColors =
+                      Array.isArray(t.colors) && t.colors.length > 0
+                        ? t.colors
+                        : this._getWledPaletteMeta(t.wled_palette).colors;
+                    const tGrad = this._buildWledGradientCss(tColors);
+                    const tMeta =
+                      t.light_mode === "color_temp"
+                        ? `${t.color_temp_kelvin || 2700}K Solid`
+                        : `${t.effect || "FX"}${t.wled_palette ? ` · ${t.wled_palette}` : ""}`;
                     return html`
                       <button
                         type="button"
-                        class="holiday-mini-chip wled-theme-chip ${isSelected ? "active" : ""}"
+                        class="wled-theme-card-btn ${isSelected ? "active" : ""}"
                         @click=${() => applyThemeToEditor(t)}
                         title=${t.description || t.name}
                       >
-                        <span class="wled-swatch-dot" style="background:${t.swatch || "#f59e0b"};"></span>
-                        <span>${t.name}</span>
+                        <span class="wled-theme-card-bar" style="background:${tGrad};"></span>
+                        <span class="wled-theme-card-name">${t.name}</span>
+                        <span class="wled-theme-card-sub">${tMeta}</span>
+                        ${t.description
+                          ? html`<span class="wled-theme-card-desc">${t.description}</span>`
+                          : ""}
                       </button>
                     `;
                   })}
                 </div>
               </div>
             `
+          : ""}
+
+        ${isWledCapable && (mode === "effect" || mode === "color_temp" || mode === "rgb")
+          ? this._renderWledLookPreview({
+              mode,
+              effect: cfgObj.effect || (mode === "effect" ? "" : "Solid"),
+              palette: cfgObj.wled_palette || "Default",
+              speed: cfgObj.effect_speed,
+              intensity: cfgObj.effect_intensity,
+              kelvin: cfgObj.color_temp_kelvin || 2700,
+              rgb: cfgObj.rgb_color || null,
+              brightness: cfgObj.brightness_pct ?? 100,
+            })
           : ""}
 
         ${mode === "default"
@@ -6054,17 +6436,20 @@ class PassableLightingCard extends LitElement {
                             </div>
                             <div class="holiday-chip-pick-row wled-picker-scroll thin-scroll">
                               ${filteredEffects.length > 0
-                                ? filteredEffects.map(
-                                    (eff) => html`
+                                ? filteredEffects.map((eff) => {
+                                    const em = this._getWledEffectMeta(eff);
+                                    return html`
                                       <button
                                         type="button"
-                                        class="holiday-mini-chip ${cfgObj.effect === eff ? "active" : ""}"
+                                        class="holiday-mini-chip wled-fx-chip ${cfgObj.effect === eff ? "active" : ""}"
                                         @click=${() => onFieldChange("effect", eff)}
+                                        title="${eff} (${em.tag}): ${em.desc}"
                                       >
-                                        ${eff}
+                                        <span>${eff}</span>
+                                        <span class="wled-chip-mini-tag">${em.tag}</span>
                                       </button>
-                                    `
-                                  )
+                                    `;
+                                  })
                                 : html`<span class="wled-empty-note">No matching effects</span>`}
                             </div>
                           </div>
@@ -6106,17 +6491,20 @@ class PassableLightingCard extends LitElement {
                               ? html`
                                   <div class="holiday-chip-pick-row wled-picker-scroll thin-scroll">
                                     ${filteredPalettes.length > 0
-                                      ? filteredPalettes.map(
-                                          (pal) => html`
+                                      ? filteredPalettes.map((pal) => {
+                                          const pm = this._getWledPaletteMeta(pal, cfgObj.rgb_color);
+                                          return html`
                                             <button
                                               type="button"
-                                              class="holiday-mini-chip ${cfgObj.wled_palette === pal ? "active" : ""}"
+                                              class="holiday-mini-chip wled-theme-chip ${cfgObj.wled_palette === pal ? "active" : ""}"
                                               @click=${() => onFieldChange("wled_palette", pal)}
+                                              title="${pal}: ${pm.desc}"
                                             >
-                                              ${pal}
+                                              <span class="wled-grad-pill" style="background:${this._buildWledGradientCss(pm.colors)};"></span>
+                                              <span>${pal}</span>
                                             </button>
-                                          `
-                                        )
+                                          `;
+                                        })
                                       : html`<span class="wled-empty-note">No matching palettes</span>`}
                                   </div>
                                 `
@@ -11019,6 +11407,240 @@ class PassableLightingCard extends LitElement {
         border-radius: var(--m3-radius-md);
         background: color-mix(in srgb, var(--m3-tertiary) 7%, var(--m3-surface-high));
         border: 1px solid color-mix(in srgb, var(--m3-tertiary) 28%, transparent);
+      }
+      .wled-grad-pill {
+        width: 22px;
+        height: 8px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m3-on-surface) 18%, transparent);
+      }
+      .wled-fx-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .wled-chip-mini-tag {
+        font-size: 0.62rem;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--m3-on-surface) 9%, transparent);
+        color: var(--m3-on-surface-variant);
+      }
+      .scene-chip.active .wled-chip-mini-tag,
+      .holiday-mini-chip.active .wled-chip-mini-tag {
+        background: color-mix(in srgb, currentColor 16%, transparent);
+        color: inherit;
+      }
+      .wled-preview-card {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 9px 11px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
+      }
+      .wled-preview-strip {
+        position: relative;
+        height: 22px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--m3-on-surface) 12%, var(--m3-surface-highest));
+        display: flex;
+        align-items: center;
+        padding: 0 8px;
+      }
+      .wled-preview-glow {
+        position: absolute;
+        inset: 0;
+        opacity: 0.34;
+        background-size: 200% 100%;
+      }
+      .wled-preview-dots {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .wled-preview-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .wled-preview-strip.motion-twinkle .wled-preview-dot {
+        animation: wledTwinkle 2.2s ease-in-out infinite;
+        animation-delay: calc(var(--dot-i) * 0.23s);
+      }
+      .wled-preview-strip.motion-wave .wled-preview-glow {
+        animation: wledWaveShift 4.5s linear infinite;
+      }
+      .wled-preview-strip.motion-wave .wled-preview-dot {
+        animation: wledWaveDot 2.8s ease-in-out infinite;
+        animation-delay: calc(var(--dot-i) * 0.18s);
+      }
+      .wled-preview-strip.motion-chase .wled-preview-dot {
+        animation: wledChaseDot 1.6s linear infinite;
+        animation-delay: calc(var(--dot-i) * 0.14s);
+      }
+      .wled-preview-strip.motion-flicker .wled-preview-dot {
+        animation: wledFlickerDot 1.4s ease-in-out infinite;
+        animation-delay: calc(var(--dot-i) * 0.19s);
+      }
+      .wled-preview-strip.motion-sparkle .wled-preview-dot {
+        animation: wledSparkleDot 1.8s ease-in-out infinite;
+        animation-delay: calc(var(--dot-i) * 0.27s);
+      }
+      .wled-preview-strip.motion-burst .wled-preview-dot {
+        animation: wledBurstDot 1.9s ease-out infinite;
+        animation-delay: calc(var(--dot-i) * 0.15s);
+      }
+      .wled-preview-strip.motion-breathe .wled-preview-dot,
+      .wled-preview-strip.motion-breathe .wled-preview-glow {
+        animation: wledBreathe 3.2s ease-in-out infinite;
+      }
+      .wled-preview-strip.motion-sweep .wled-preview-dot {
+        animation: wledChaseDot 2.1s ease-in-out infinite alternate;
+        animation-delay: calc(var(--dot-i) * 0.12s);
+      }
+      @keyframes wledTwinkle {
+        0%, 100% { opacity: 0.35; transform: scale(0.82); }
+        50% { opacity: 1; transform: scale(1.18); }
+      }
+      @keyframes wledWaveShift {
+        0% { background-position: 0% 50%; }
+        100% { background-position: 200% 50%; }
+      }
+      @keyframes wledWaveDot {
+        0%, 100% { opacity: 0.6; transform: scale(0.9); }
+        50% { opacity: 1; transform: scale(1.12); }
+      }
+      @keyframes wledChaseDot {
+        0%, 60%, 100% { opacity: 0.3; transform: scale(0.8); }
+        25% { opacity: 1; transform: scale(1.2); }
+      }
+      @keyframes wledFlickerDot {
+        0%, 100% { opacity: 0.85; transform: scale(1); }
+        30% { opacity: 0.48; transform: scale(0.88); }
+        65% { opacity: 1; transform: scale(1.12); }
+      }
+      @keyframes wledSparkleDot {
+        0%, 75%, 100% { opacity: 0.65; transform: scale(0.95); }
+        88% { opacity: 1; transform: scale(1.3); filter: brightness(1.5); }
+      }
+      @keyframes wledBurstDot {
+        0% { opacity: 0.2; transform: scale(0.65); }
+        22% { opacity: 1; transform: scale(1.28); }
+        100% { opacity: 0.25; transform: scale(0.8); }
+      }
+      @keyframes wledBreathe {
+        0%, 100% { opacity: 0.4; transform: scale(0.88); }
+        50% { opacity: 1; transform: scale(1.08); }
+      }
+      .wled-preview-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .wled-preview-title-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+      }
+      .wled-preview-title {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--m3-on-surface);
+      }
+      .wled-preview-tag {
+        font-size: 0.64rem;
+        font-weight: 700;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
+      }
+      .wled-preview-tag.subtle {
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface-variant);
+      }
+      .wled-preview-tag.palette {
+        background: var(--m3-tertiary-container);
+        color: var(--m3-on-tertiary-container);
+      }
+      .wled-preview-desc {
+        font-size: 0.71rem;
+        line-height: 1.35;
+        color: var(--m3-on-surface-variant);
+      }
+      .wled-theme-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+        gap: 7px;
+        max-height: 220px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+      .wled-theme-card-btn {
+        appearance: none;
+        font-family: inherit;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 8px 9px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
+        cursor: pointer;
+        transition: border-color var(--m3-effects-fast), background var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .wled-theme-card-btn:active {
+        transform: scale(0.97);
+      }
+      .wled-theme-card-btn.active {
+        border-color: var(--m3-primary);
+        background: color-mix(in srgb, var(--m3-primary-container) 55%, var(--m3-surface));
+      }
+      .wled-theme-card-bar {
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        margin-bottom: 2px;
+      }
+      .wled-theme-card-name {
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: var(--m3-on-surface);
+        line-height: 1.2;
+      }
+      .wled-theme-card-sub {
+        font-size: 0.65rem;
+        font-weight: 600;
+        color: var(--m3-primary);
+        line-height: 1.2;
+      }
+      .wled-theme-card-desc {
+        font-size: 0.64rem;
+        color: var(--m3-on-surface-variant);
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wled-preview-strip .wled-preview-dot,
+        .wled-preview-strip .wled-preview-glow {
+          animation: none !important;
+        }
       }
 
       /* FOOTER STRIP */

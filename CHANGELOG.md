@@ -2,6 +2,16 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.19.0] - 2026-12-13
+
+### Added
+- **Visual WLED Color & Animation Previews**:
+  - Added multi-color gradient swatches and color descriptions for all 72 WLED palettes directly inside palette chips and preview cards.
+  - Added plain-English descriptions and motion-style badges (`Twinkle`, `Wave`, `Chase`, `Flicker`, `Sparkle`, `Burst`, `Calm`, `Sweep`) across WLED firmware animations.
+  - Added a **Live Animated Look Preview** card in both the WLED Studio Tray and Holiday/Baseline Editor displaying virtual LED pixels animated with the chosen palette colors and effect motion style (with `prefers-reduced-motion` support) plus Speed pacing labels (`Calm`, `Balanced`, `Lively`).
+  - Upgraded Holiday Editor Quick WLED Theme buttons into rich visual cards with multi-color gradient bars, effect/palette subtitles, and descriptions.
+- **Expanded WLED Holiday Theme Catalog (40 Themes)**: Added 18 additional popular holiday & seasonal presets—including 11 new Christmas & Winter themes (`Classic Red & Green Twinkle`, `Warm White Christmas Sparkle`, `Winter Wonderland Frost`, `Snowfall Drift`, `Vintage C9 Glow`, `Merry C9 Fairy Lights`, `Candy Cane Running Chase`, `Evergreen & Snow Shimmer`, `Northern Lights Aurora`, `Whimsical Vintage Holiday`, `Cozy Hearth Glow`), plus extra Halloween, Thanksgiving, New Year's Eve, Valentine's Day, St. Patrick's Day, Winter Blue & White, and Spring/Easter Pastel themes.
+
 ## [2.18.0] - 2026-12-13
 
 ### Added
