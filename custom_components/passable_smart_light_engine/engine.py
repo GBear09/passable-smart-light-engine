@@ -603,6 +603,13 @@ class PassableLightingEngine:
         self._last_active_mode: Dict[str, str] = {}
         self._summary_listeners: List[Callable[[], None]] = []
         self._last_circadian_kelvin: Optional[int] = None
+        self._is_stopping: bool = False
+        self._expired_restored_overrides: Set[str] = set()
+
+    @property
+    def is_stopping(self) -> bool:
+        """Return True when Home Assistant is shutting down the engine."""
+        return self._is_stopping
 
     def register_summary_listener(self, cb: Callable[[], None]) -> Callable[[], None]:
         """Register a callback notified whenever engine-wide summary state changes."""
@@ -729,7 +736,16 @@ class PassableLightingEngine:
     def unregister_controller(self, room_id: str) -> None:
         """Unregister an active native room controller and clean up pending room timers."""
         self._controllers.pop(room_id, None)
-        self.clear_manual_override(room_id)
+        if self._is_stopping:
+            override = self._override_timers.get(room_id)
+            if override and override.get("cancel_cb"):
+                try:
+                    override["cancel_cb"]()
+                except Exception:
+                    pass
+                override["cancel_cb"] = None
+        else:
+            self.clear_manual_override(room_id)
         self.cancel_pending_learning(room_id)
         self._echo_guards.pop(room_id, None)
         self._calibrating_rooms.discard(room_id)
@@ -876,14 +892,27 @@ class PassableLightingEngine:
         rem = int(override.get("expires_at", 0) - time.time())
         return max(0, rem)
 
+    def get_override_expires_at_iso(self, room_id: str) -> Optional[str]:
+        """Return ISO-8601 UTC expiration timestamp for an active manual override."""
+        override = self._override_timers.get(room_id)
+        if not override:
+            return None
+        expires_at = override.get("expires_at", 0.0)
+        if time.time() > expires_at:
+            return None
+        return dt_util.utc_from_timestamp(expires_at).isoformat()
+
     def schedule_manual_override(
         self,
         room_id: str,
         timeout_min: int,
         manual_override_entity: Optional[str] = None,
+        *,
+        duration_sec: Optional[float] = None,
     ) -> None:
         """Activate manual override for a room with thread-safe timer and helper synchronization."""
         now = time.time()
+        self._expired_restored_overrides.discard(room_id)
         prev = self._override_timers.get(room_id)
         was_recently_activated = bool(
             prev and (now - prev.get("activated_at", 0.0)) < 5.0 and now < prev.get("expires_at", 0.0)
@@ -894,14 +923,22 @@ class PassableLightingEngine:
             except Exception:
                 pass
 
-        expires_at = now + (timeout_min * 60)
+        total_sec = max(
+            1.0, float(duration_sec) if duration_sec is not None else float(timeout_min * 60)
+        )
+        expires_at = now + total_sec
+        duration_label = (
+            f"{total_sec / 60.0:.1f} min"
+            if duration_sec is not None and total_sec >= 60.0
+            else (f"{int(round(total_sec))}s" if duration_sec is not None else f"{timeout_min} min")
+        )
 
         @callback
         def _on_override_expired(_now: Any) -> None:
             _LOGGER.info(
-                "PassableSmartLighting [%s]: ⏰ Manual override lockout timer expired (%s min)",
+                "PassableSmartLighting [%s]: ⏰ Manual override lockout timer expired (%s)",
                 room_id,
-                timeout_min,
+                duration_label,
             )
             self.clear_manual_override(room_id)
             if manual_override_entity:
@@ -913,9 +950,7 @@ class PassableLightingEngine:
                     ctrl.async_evaluate("override_expired", {"transition": OVERRIDE_FADE_TRANSITION_SEC})
                 )
 
-        cancel_listener = async_call_later(
-            self.hass, max(1.0, float(timeout_min * 60)), _on_override_expired
-        )
+        cancel_listener = async_call_later(self.hass, total_sec, _on_override_expired)
         self._override_timers[room_id] = {
             "expires_at": expires_at,
             "activated_at": now,
@@ -924,12 +959,18 @@ class PassableLightingEngine:
         }
         if was_recently_activated:
             _LOGGER.debug(
-                "PassableSmartLighting [%s]: Refreshed manual override timer (%s min) on staggered group report",
+                "PassableSmartLighting [%s]: Refreshed manual override timer (%s) on staggered group report",
                 room_id,
-                timeout_min,
+                duration_label,
+            )
+        elif duration_sec is not None:
+            _LOGGER.info(
+                "PassableSmartLighting [%s]: 🔒 Manual override ACTIVE for %s (restored)",
+                room_id,
+                duration_label,
             )
         else:
-            _LOGGER.info("PassableSmartLighting [%s]: 🔒 Manual override ACTIVE for %s min", room_id, timeout_min)
+            _LOGGER.info("PassableSmartLighting [%s]: 🔒 Manual override ACTIVE for %s", room_id, duration_label)
         ctrl = self._controllers.get(room_id)
         if ctrl:
             ctrl.notify_entities()
@@ -973,6 +1014,70 @@ class PassableLightingEngine:
             if ctrl:
                 ctrl.notify_entities()
             self.notify_summary_listeners()
+
+    async def async_restore_manual_override(
+        self,
+        room_id: str,
+        last_state: Optional[State],
+        default_timeout_min: int,
+        manual_override_entity: Optional[str] = None,
+        *,
+        allow_default_fallback: bool = True,
+    ) -> None:
+        """Restore an active manual override across Home Assistant restarts without resetting its timer."""
+        if (
+            self._is_stopping
+            or self.is_manual_override_active(room_id)
+            or room_id in self._expired_restored_overrides
+        ):
+            return
+        ctrl = self._controllers.get(room_id)
+        if ctrl and not ctrl.is_enabled:
+            return
+        if not last_state or last_state.state != "on":
+            return
+
+        remaining_sec: Optional[float] = None
+        attrs = getattr(last_state, "attributes", None) or {}
+        raw_expires = attrs.get("expires_at")
+        if isinstance(raw_expires, (int, float)):
+            remaining_sec = float(raw_expires) - time.time()
+        elif isinstance(raw_expires, str) and raw_expires.strip():
+            parsed_dt = dt_util.parse_datetime(raw_expires.strip())
+            if parsed_dt is not None:
+                remaining_sec = dt_util.as_utc(parsed_dt).timestamp() - time.time()
+
+        if remaining_sec is None:
+            rem_sec = attrs.get("remaining_seconds")
+            if isinstance(rem_sec, (int, float)):
+                elapsed_downtime = 0.0
+                last_updated = getattr(last_state, "last_updated", None)
+                if last_updated is not None:
+                    elapsed_downtime = max(
+                        0.0, time.time() - dt_util.as_utc(last_updated).timestamp()
+                    )
+                remaining_sec = float(rem_sec) - elapsed_downtime
+            elif allow_default_fallback:
+                remaining_sec = float(default_timeout_min * 60)
+            else:
+                return
+
+        if remaining_sec <= 0.0:
+            _LOGGER.info(
+                "PassableSmartLighting [%s]: Restored manual override already expired during downtime; clearing.",
+                room_id,
+            )
+            self._expired_restored_overrides.add(room_id)
+            if manual_override_entity:
+                self.hass.async_create_task(self.async_sync_helper(manual_override_entity, False))
+            return
+
+        self.schedule_manual_override(
+            room_id,
+            default_timeout_min,
+            manual_override_entity,
+            duration_sec=remaining_sec,
+        )
 
     async def async_clear_manual_override(
         self, room_id: Optional[str] = None, reevaluate: bool = True
@@ -1179,6 +1284,12 @@ class PassableLightingEngine:
 
     def stop(self) -> None:
         """Stop background tasks and listeners."""
+        self._is_stopping = True
+        for ctrl in list(self._controllers.values()):
+            try:
+                ctrl.stop()
+            except Exception:
+                pass
         if self._circadian_unsub:
             try:
                 self._circadian_unsub()
@@ -1191,8 +1302,16 @@ class PassableLightingEngine:
             except Exception:
                 pass
             self._sun_unsub = None
-        for r_id in list(self._override_timers.keys()):
-            self.clear_manual_override(r_id)
+        # Cancel timer handles without clearing _override_timers so RestoreEntity
+        # snapshots preserve the active override and remaining time on HA shutdown.
+        for override in self._override_timers.values():
+            cancel_cb = override.get("cancel_cb")
+            if cancel_cb:
+                try:
+                    cancel_cb()
+                except Exception:
+                    pass
+                override["cancel_cb"] = None
         all_learning_rooms = (
             set(self._pending_learning_handles.keys())
             | set(self._automated_learning_handles.keys())
@@ -1519,6 +1638,8 @@ class PassableLightingEngine:
 
     async def async_handle_engine_cycle(self, params: Dict[str, Any]) -> None:
         """Execute one complete evaluation cycle for a room."""
+        if self._is_stopping:
+            return
         room_id = str(params.get("room_id", "default_room"))
         if room_id in self._calibrating_rooms:
             return
@@ -1861,15 +1982,20 @@ class PassableLightingEngine:
 
         # 4. Check if manual override is currently locked via helper entity
         if manual_override_entity:
-            helper_val = str(safe_get_state(self.hass, manual_override_entity, "off")).lower()
-            if helper_val in ("on", "true"):
-                if not self.is_manual_override_active(room_id):
-                    # Helper was turned ON externally (e.g. from dashboard)
-                    self.schedule_manual_override(room_id, override_timeout_min, manual_override_entity)
-            elif helper_val in ("off", "false"):
-                if self.is_manual_override_active(room_id):
-                    # Helper was turned OFF externally (e.g. from dashboard)
-                    self.clear_manual_override(room_id)
+            if room_id in self._expired_restored_overrides:
+                self._expired_restored_overrides.discard(room_id)
+                if str(safe_get_state(self.hass, manual_override_entity, "off")).lower() in ("on", "true"):
+                    await self.async_sync_helper(manual_override_entity, False)
+            else:
+                helper_val = str(safe_get_state(self.hass, manual_override_entity, "off")).lower()
+                if helper_val in ("on", "true"):
+                    if not self.is_manual_override_active(room_id):
+                        # Helper was turned ON externally (e.g. from dashboard)
+                        self.schedule_manual_override(room_id, override_timeout_min, manual_override_entity)
+                elif helper_val in ("off", "false"):
+                    if self.is_manual_override_active(room_id):
+                        # Helper was turned OFF externally (e.g. from dashboard)
+                        self.clear_manual_override(room_id)
 
         if self.is_manual_override_active(room_id) and trigger_id != "presence_off_timeout":
             _LOGGER.debug("PassableSmartLighting [%s]: Manual override active. Skipping auto-adjustment.", room_id)
@@ -3088,9 +3214,11 @@ class RoomController:
         """Return whether automation is enabled for this room."""
         return self._is_enabled
 
-    def set_enabled(self, enabled: bool) -> None:
+    def set_enabled(self, enabled: bool, *, evaluate: bool = True) -> None:
         """Enable or disable automation for this room."""
         self._is_enabled = enabled
+        if not evaluate:
+            return
         if not enabled:
             self.cancel_vacancy_timer()
             self.engine.clear_manual_override(self.room_id)
@@ -3309,6 +3437,8 @@ class RoomController:
         self, trigger_id: str, extra_params: Optional[Dict[str, Any]] = None, delay_sec: float = SENSOR_DEBOUNCE_SEC
     ) -> None:
         """Debounce room evaluations by trigger bucket so sensor updates never cancel light_change or vacancy events."""
+        if self.engine.is_stopping:
+            return
         bucket = (
             "light"
             if trigger_id in ("light_change", "secondary_light_change")
@@ -3674,6 +3804,8 @@ class RoomController:
 
     async def async_evaluate(self, trigger_id: str, extra_params: Optional[Dict[str, Any]] = None) -> None:
         """Evaluate room state and dispatch to engine."""
+        if self.engine.is_stopping:
+            return
         if not self._is_enabled:
             self.notify_entities()
             return

@@ -101,17 +101,11 @@ class PassableLightingOverrideBinarySensor(PassableLightingBaseBinarySensor, Res
         """Restore active manual override across restarts."""
         await super().async_added_to_hass()
         last_state = await self.async_get_last_state()
-        if (
-            last_state
-            and last_state.state == "on"
-            and not self._engine.is_manual_override_active(self._room_id)
-        ):
-            rem_sec = last_state.attributes.get("remaining_seconds")
-            timeout_m = int(self._controller.entry_data.get("override_timeout_min", 60))
-            if isinstance(rem_sec, (int, float)) and rem_sec > 0:
-                timeout_m = max(1, int(round(rem_sec / 60.0)))
-            manual_override_entity = self._controller.entry_data.get("manual_override_entity")
-            self._engine.schedule_manual_override(self._room_id, timeout_m, manual_override_entity)
+        timeout_m = int(self._controller.entry_data.get("override_timeout_min", 60))
+        manual_override_entity = self._controller.entry_data.get("manual_override_entity")
+        await self._engine.async_restore_manual_override(
+            self._room_id, last_state, timeout_m, manual_override_entity
+        )
 
     @property
     def is_on(self) -> bool:
@@ -123,5 +117,6 @@ class PassableLightingOverrideBinarySensor(PassableLightingBaseBinarySensor, Res
         """Return override details."""
         return {
             "remaining_seconds": self._engine.get_override_remaining_sec(self._room_id),
+            "expires_at": self._engine.get_override_expires_at_iso(self._room_id),
             "timeout_minutes": int(self._controller.entry_data.get("override_timeout_min", 60)),
         }

@@ -2,6 +2,14 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.21.1] - 2026-12-16
+
+### Fixed
+- **Manual Override Persistence & Expiry Across Home Assistant Restarts**:
+  - `PassableLightingEngine.stop()` now stops `RoomController` listeners, blocks shutdown-phase evaluations, and cancels override timer callbacks without clearing `_override_timers`, preserving active override state and remaining time for Home Assistant's shutdown `RestoreEntity` snapshot.
+  - Added exact `expires_at` (ISO-8601 UTC) tracking and `async_restore_manual_override()` so `PassableLightingOverrideBinarySensor` and `PassableLightingOverrideSwitch` restore only the true remaining duration (and clear expired overrides + linked `manual_override_entity` helpers if they expired during downtime, without re-locking on startup).
+  - `PassableLightingRoomSwitch.async_added_to_hass()` now restores the room's enabled state without triggering an early `enabled_toggle` evaluation before `binary_sensor` / `switch` override entities finish restoring.
+
 ## [2.21.0] - 2026-12-16
 
 ### Added

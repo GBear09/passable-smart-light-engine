@@ -147,7 +147,7 @@ class PassableLightingRoomSwitch(PassableLightingBaseEntity, SwitchEntity, Resto
         await super().async_added_to_hass()
         last_state = await self.async_get_last_state()
         if last_state and last_state.state in ("on", "off"):
-            self._controller.set_enabled(last_state.state == "on")
+            self._controller.set_enabled(last_state.state == "on", evaluate=False)
 
     @property
     def is_on(self) -> bool:
@@ -221,19 +221,29 @@ class PassableLightingOverrideSwitch(PassableLightingBaseEntity, SwitchEntity, R
         """Restore active manual override across restarts."""
         await super().async_added_to_hass()
         last_state = await self.async_get_last_state()
-        if (
-            last_state
-            and last_state.state == "on"
-            and not self._engine.is_manual_override_active(self._room_id)
-        ):
-            timeout_m = int(self._controller.entry_data.get("override_timeout_min", 60))
-            manual_override_entity = self._controller.entry_data.get("manual_override_entity")
-            self._engine.schedule_manual_override(self._room_id, timeout_m, manual_override_entity)
+        timeout_m = int(self._controller.entry_data.get("override_timeout_min", 60))
+        manual_override_entity = self._controller.entry_data.get("manual_override_entity")
+        await self._engine.async_restore_manual_override(
+            self._room_id,
+            last_state,
+            timeout_m,
+            manual_override_entity,
+            allow_default_fallback=False,
+        )
 
     @property
     def is_on(self) -> bool:
         """Return True if manual override is active."""
         return self._engine.is_manual_override_active(self._room_id)
+
+    @property
+    def extra_state_attributes(self) -> Dict[str, Any]:
+        """Return override details."""
+        return {
+            "remaining_seconds": self._engine.get_override_remaining_sec(self._room_id),
+            "expires_at": self._engine.get_override_expires_at_iso(self._room_id),
+            "timeout_minutes": int(self._controller.entry_data.get("override_timeout_min", 60)),
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Lock manual override for the configured timeout."""
