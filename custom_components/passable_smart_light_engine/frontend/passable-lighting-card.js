@@ -7164,6 +7164,10 @@ class PassableLightingCard extends LitElement {
         opts.holiday_respect_presence_simulation !== undefined
           ? Boolean(opts.holiday_respect_presence_simulation)
           : true,
+      wled_auto_heal_enabled:
+        opts.wled_auto_heal_enabled !== undefined
+          ? Boolean(opts.wled_auto_heal_enabled)
+          : true,
     };
     this._editingExteriorSettings = true;
     this._expandedBaselineOverride = null;
@@ -7577,6 +7581,24 @@ class PassableLightingCard extends LitElement {
                 this._setExteriorDraftField(
                   "holiday_respect_presence_simulation",
                   d.holiday_respect_presence_simulation === false
+                )}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">WLED Auto-Heal</span>
+              <span class="room-cfg-help">Automatically restore holiday or exterior looks if a WLED controller reboots or drops off.</span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.wled_auto_heal_enabled !== false ? "on" : ""}"
+              @click=${() =>
+                this._setExteriorDraftField(
+                  "wled_auto_heal_enabled",
+                  d.wled_auto_heal_enabled === false
                 )}
             >
               <span class="cfg-switch-knob"></span>

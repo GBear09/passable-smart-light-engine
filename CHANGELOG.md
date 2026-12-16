@@ -2,6 +2,12 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.21.0] - 2026-12-16
+
+### Added
+- **WLED Auto-Heal (`wled_auto_heal_enabled`)**: `HolidayLightingCoordinator` now tracks the expected per-controller WLED state (effect, color palette, speed, intensity, color slots, preset, Kelvin/RGB, and on/off) across single lights and WLED Light Groups while exterior/holiday lighting is active. If an individual WLED controller reboots (e.g., into a boot preset or `off`) or drifts without an HA user/automation context, Auto-Heal automatically restores only the affected controller after a 4s debounce while respecting manual HA user overrides, presence simulation, a 10s settle grace window, 45s cooldown, and a 6/hour loop-protection cap.
+- **Settings & Telemetry**: Exposed `wled_auto_heal_enabled`, `wled_auto_heal_count`, and `wled_last_healed` in the WebSocket snapshot, and added the **WLED Auto-Heal** toggle to both the Options Flow and the in-card **Exterior & Holiday Settings** editor.
+
 ## [2.20.0] - 2026-12-13
 
 ### Added

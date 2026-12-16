@@ -532,7 +532,8 @@
           "holiday_global_label": "Target Decoration Plug Label",
           "decorations_on_trigger": "Evening Turn-On Trigger",
           "decorations_off_trigger": "Turn-Off Trigger",
-          "holiday_respect_presence_simulation": "Respect Presence Simulation (Don't override away mode)"
+          "holiday_respect_presence_simulation": "Respect Presence Simulation (Don't override away mode)",
+          "wled_auto_heal_enabled": "WLED Auto-Heal (Restore after controller reboot)"
         },
         "data_description": {
           "holiday_decorations_enabled": "Automatically switches holiday smart plugs during active holiday date ranges.",
@@ -540,7 +541,8 @@
           "holiday_global_label": "Any switch entity carrying this Home Assistant label is also included automatically.",
           "decorations_on_trigger": "Choose sunset with offset or a fixed clock time.",
           "decorations_off_trigger": "Choose Sleep state, Sunrise, or a fixed cutoff time.",
-          "holiday_respect_presence_simulation": "Avoids overriding lights currently managed by Away Mode presence simulation."
+          "holiday_respect_presence_simulation": "Avoids overriding lights currently managed by Away Mode presence simulation.",
+          "wled_auto_heal_enabled": "Automatically restores active holiday or exterior looks if a WLED controller reboots or drops off."
         }
       },
       "holiday_decoration_schedule": {

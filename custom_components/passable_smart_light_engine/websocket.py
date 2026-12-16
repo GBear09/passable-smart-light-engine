@@ -55,6 +55,7 @@ from .const import (
     CONF_HOLIDAY_OFF_TIME,
     CONF_HOLIDAY_OFF_TRIGGER,
     CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+    CONF_WLED_AUTO_HEAL_ENABLED,
     CONF_IGNORE_MAX_BRIGHTNESS_OVERRIDE,
     CONF_LATE_NIGHT_CONDITION_TYPE,
     CONF_LATE_NIGHT_ENABLED,
@@ -692,6 +693,9 @@ def build_engine_snapshot(hass: HomeAssistant) -> Dict[str, Any]:
                 "exterior_enabled": holiday_coord.exterior_enabled,
                 "exterior_active": holiday_coord.is_exterior_active,
                 "baseline_active": holiday_coord.is_baseline_active,
+                "wled_auto_heal_enabled": holiday_coord.wled_auto_heal_enabled,
+                "wled_auto_heal_count": holiday_coord.wled_auto_heal_count,
+                "wled_last_healed": holiday_coord.wled_last_healed,
                 "active_holiday": _serialize_holiday(curr_holiday),
                 "participating_lights": holiday_coord.resolve_participating_lights(curr_holiday),
                 "participating_decorations": holiday_coord.resolve_participating_decorations(curr_holiday),
@@ -1782,6 +1786,7 @@ async def ws_update_holiday_options(
         CONF_HOLIDAY_DECORATIONS_ENABLED,
         CONF_EXTERIOR_DUSK_TO_DAWN_ENABLED,
         CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+        CONF_WLED_AUTO_HEAL_ENABLED,
     ):
         if b_key in raw:
             updates[b_key] = bool(raw[b_key])
@@ -1875,6 +1880,7 @@ async def ws_update_holiday_options(
         holiday_coord._is_holiday_active = False
         holiday_coord._is_baseline_active = False
         await holiday_coord._async_evaluate_schedule_trigger()
+        holiday_coord._refresh_wled_watchers()
         if not (was_holiday or was_baseline):
             holiday_coord._update_entities()
 

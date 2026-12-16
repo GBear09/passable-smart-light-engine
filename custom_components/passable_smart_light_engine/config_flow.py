@@ -42,6 +42,7 @@ from .const import (
     CONF_HOLIDAY_HOME_STATE_ENTITY,
     CONF_HOLIDAY_LATE_NIGHT_BEHAVIOR,
     CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+    CONF_WLED_AUTO_HEAL_ENABLED,
     CONF_IGNORE_MAX_BRIGHTNESS_OVERRIDE,
     CONF_LATE_NIGHT_CONDITION_TYPE,
     CONF_LATE_NIGHT_ENABLED,
@@ -111,6 +112,7 @@ from .const import (
     DEFAULT_HOLIDAY_HOME_STATE_ENTITY,
     DEFAULT_HOLIDAY_LATE_NIGHT_BEHAVIOR,
     DEFAULT_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+    DEFAULT_WLED_AUTO_HEAL_ENABLED,
     DEFAULT_IGNORE_MAX_BRIGHTNESS_OVERRIDE,
     DEFAULT_LATE_NIGHT_CONDITION_TYPE,
     DEFAULT_LATE_NIGHT_ENABLED,
@@ -2038,6 +2040,13 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
                     default=opts.get(
                         CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
                         DEFAULT_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Required(
+                    CONF_WLED_AUTO_HEAL_ENABLED,
+                    default=opts.get(
+                        CONF_WLED_AUTO_HEAL_ENABLED,
+                        DEFAULT_WLED_AUTO_HEAL_ENABLED,
                     ),
                 ): selector.BooleanSelector(),
             }

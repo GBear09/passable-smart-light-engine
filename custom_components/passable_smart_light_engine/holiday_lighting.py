@@ -5,6 +5,7 @@ import copy
 from datetime import datetime, time as dtime, timedelta
 import json
 import logging
+import time
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
 
 from homeassistant.const import ATTR_ENTITY_ID, CONF_ENTITY_ID, STATE_ON
@@ -52,6 +53,7 @@ from .const import (
     CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
     CONF_HOLIDAY_SUNRISE_OFFSET_MIN,
     CONF_HOLIDAY_SUNSET_OFFSET_MIN,
+    CONF_WLED_AUTO_HEAL_ENABLED,
     DEFAULT_DECORATIONS_OFF_TIME,
     DEFAULT_DECORATIONS_OFF_TRIGGER,
     DEFAULT_DECORATIONS_ON_TIME,
@@ -81,6 +83,7 @@ from .const import (
     DEFAULT_HOLIDAY_SUNRISE_OFFSET_MIN,
     DEFAULT_HOLIDAY_SUNSET_OFFSET_MIN,
     DEFAULT_HOLIDAYS,
+    DEFAULT_WLED_AUTO_HEAL_ENABLED,
     DOMAIN,
     EXTERIOR_LIGHTING_SWITCH_ENTITY_ID,
     HOLIDAY_DECORATIONS_SWITCH_ENTITY_ID,
@@ -97,6 +100,11 @@ from .const import (
     LIGHT_MODE_WLED_PRESET,
     MODE_EXTERIOR_BASELINE,
     MODE_HOLIDAY,
+    WLED_AUTO_HEAL_COOLDOWN_SEC,
+    WLED_AUTO_HEAL_DEBOUNCE_SEC,
+    WLED_AUTO_HEAL_MAX_PER_HOUR,
+    WLED_AUTO_HEAL_POLL_INTERVAL_SEC,
+    WLED_AUTO_HEAL_SETTLE_GRACE_SEC,
     WLED_HOLIDAY_THEMES,
 )
 from .engine import clamp_kelvin_for_entity, get_light_members
@@ -426,6 +434,7 @@ class HolidayStore:
                 CONF_HOLIDAY_OFF_TRIGGER: DEFAULT_HOLIDAY_OFF_TRIGGER,
                 CONF_HOLIDAY_OFF_TIME: DEFAULT_HOLIDAY_OFF_TIME,
                 CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION: DEFAULT_HOLIDAY_RESPECT_PRESENCE_SIMULATION,
+                CONF_WLED_AUTO_HEAL_ENABLED: DEFAULT_WLED_AUTO_HEAL_ENABLED,
                 # Dusk-to-Dawn Exterior Settings
                 CONF_EXTERIOR_DUSK_TO_DAWN_ENABLED: DEFAULT_EXTERIOR_DUSK_TO_DAWN_ENABLED,
                 CONF_EXTERIOR_LIGHTS: copy.deepcopy(DEFAULT_EXTERIOR_LIGHTS),
@@ -560,6 +569,17 @@ class HolidayLightingCoordinator:
         self._exterior_switch_entity: Any = None
         self._sensor_entity: Any = None
 
+        # WLED Auto-Heal state
+        self._wled_expected_targets: Dict[str, Dict[str, Any]] = {}
+        self._wled_manually_overridden: Set[str] = set()
+        self._wled_was_unavailable: Set[str] = set()
+        self._wled_watch_unsubs: List[CALLBACK_TYPE] = []
+        self._wled_heal_timers: Dict[str, CALLBACK_TYPE] = {}
+        self._wled_heal_poll_unsub: Optional[CALLBACK_TYPE] = None
+        self._wled_heal_history: Dict[str, List[float]] = {}
+        self._wled_auto_heal_count: int = 0
+        self._wled_last_healed: Optional[Dict[str, Any]] = None
+
     @property
     def home_state_entity(self) -> str:
         """Return configured home state entity ID."""
@@ -599,6 +619,21 @@ class HolidayLightingCoordinator:
     def decorations_enabled(self) -> bool:
         """Return True if holiday decoration plugs feature is enabled."""
         return bool(self.store.options.get(CONF_HOLIDAY_DECORATIONS_ENABLED, DEFAULT_HOLIDAY_DECORATIONS_ENABLED))
+
+    @property
+    def wled_auto_heal_enabled(self) -> bool:
+        """Return True if WLED auto-heal is enabled."""
+        return bool(self.store.options.get(CONF_WLED_AUTO_HEAL_ENABLED, DEFAULT_WLED_AUTO_HEAL_ENABLED))
+
+    @property
+    def wled_auto_heal_count(self) -> int:
+        """Return total number of WLED auto-heals performed since startup."""
+        return self._wled_auto_heal_count
+
+    @property
+    def wled_last_healed(self) -> Optional[Dict[str, Any]]:
+        """Return metadata about the most recent WLED auto-heal event."""
+        return dict(self._wled_last_healed) if self._wled_last_healed else None
 
     async def async_set_decorations_enabled(self, enabled: bool) -> None:
         """Enable or disable holiday decorations plugs."""
@@ -1452,7 +1487,11 @@ class HolidayLightingCoordinator:
         return True
 
     async def async_apply_wled_theme(
-        self, light_id: str, theme_cfg: Dict[str, Any], context: Optional[Context] = None
+        self,
+        light_id: str,
+        theme_cfg: Dict[str, Any],
+        context: Optional[Context] = None,
+        record_expected: bool = True,
     ) -> Dict[str, Any]:
         """Immediately apply a WLED animation, preset, warm white, or RGB look to a light or WLED group."""
         ctx = context or Context()
@@ -1461,18 +1500,28 @@ class HolidayLightingCoordinator:
         mode = str(theme_cfg.get("light_mode") or LIGHT_MODE_EFFECT).strip()
         brightness_pct = max(1, min(100, int(theme_cfg.get("brightness_pct", 100))))
 
+        def _maybe_record(resolved_mode: str) -> None:
+            if record_expected and self._is_exterior_active and self._preview_holiday is None:
+                self._record_wled_targets_for_light(light_id, resolved_mode, theme_cfg, brightness_pct)
+                self._refresh_wled_watchers()
+
         if mode == LIGHT_MODE_OFF:
             await self.hass.services.async_call("light", "turn_off", {ATTR_ENTITY_ID: light_id}, context=ctx)
+            _maybe_record(LIGHT_MODE_OFF)
             return {"success": True, "light_id": light_id, "light_mode": mode}
 
         if mode == LIGHT_MODE_WLED_PRESET:
             ok = await self._async_apply_wled_preset_to_light(light_id, theme_cfg, brightness_pct, ctx)
+            if ok:
+                _maybe_record(LIGHT_MODE_WLED_PRESET)
             return {"success": ok, "light_id": light_id, "light_mode": mode}
 
         if mode == LIGHT_MODE_EFFECT and str(theme_cfg.get("effect") or "").strip().lower() not in ("", "solid", "none", "off"):
             ok = await self._async_apply_effect_to_light(
                 light_id, str(theme_cfg.get("effect") or ""), theme_cfg, brightness_pct, ctx
             )
+            if ok:
+                _maybe_record(LIGHT_MODE_EFFECT)
             return {"success": ok, "light_id": light_id, "light_mode": mode}
 
         if mode == LIGHT_MODE_COLOR_TEMP or (
@@ -1489,6 +1538,7 @@ class HolidayLightingCoordinator:
             if clamped_k is not None:
                 svc_data["color_temp_kelvin"] = clamped_k
             await self.hass.services.async_call("light", "turn_on", svc_data, context=ctx)
+            _maybe_record(LIGHT_MODE_COLOR_TEMP)
             return {"success": True, "light_id": light_id, "light_mode": LIGHT_MODE_COLOR_TEMP}
 
         rgb = theme_cfg.get("rgb_color") or [255, 209, 163]
@@ -1500,6 +1550,7 @@ class HolidayLightingCoordinator:
         }
         self._inject_solid_reset_if_needed(light_id, svc_data)
         await self.hass.services.async_call("light", "turn_on", svc_data, context=ctx)
+        _maybe_record(LIGHT_MODE_RGB)
         return {"success": True, "light_id": light_id, "light_mode": LIGHT_MODE_RGB}
 
     async def _async_turn_on_exterior_baseline(
@@ -1546,6 +1597,8 @@ class HolidayLightingCoordinator:
             len(expanded_lights),
         )
 
+        self._clear_wled_auto_heal_state()
+
         for light_id in expanded_lights:
             if self.store.options.get(CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION, True):
                 if self.engine.is_simulating_presence(light_id):
@@ -1561,7 +1614,12 @@ class HolidayLightingCoordinator:
 
             if ov and ov_mode != LIGHT_MODE_DEFAULT:
                 try:
-                    await self.async_apply_wled_theme(light_id, ov, context=ctx)
+                    res = await self.async_apply_wled_theme(
+                        light_id, ov, context=ctx, record_expected=False
+                    )
+                    resolved_mode = str(res.get("light_mode") or ov_mode)
+                    ov_bri = max(1, min(100, int(ov.get("brightness_pct", brightness_pct))))
+                    self._record_wled_targets_for_light(light_id, resolved_mode, ov, ov_bri)
                 except Exception as err:
                     _LOGGER.error(
                         "PassableSmartLighting: Failed to apply exterior baseline override on '%s': %s",
@@ -1586,6 +1644,16 @@ class HolidayLightingCoordinator:
                     svc_data,
                     context=ctx,
                 )
+                self._record_wled_targets_for_light(
+                    light_id,
+                    LIGHT_MODE_COLOR_TEMP,
+                    {
+                        "light_mode": LIGHT_MODE_COLOR_TEMP,
+                        "color_temp_kelvin": kelvin,
+                        "brightness_pct": brightness_pct,
+                    },
+                    brightness_pct,
+                )
             except Exception as err:
                 _LOGGER.error("PassableSmartLighting: Failed to set exterior baseline on '%s': %s", light_id, err)
 
@@ -1593,6 +1661,7 @@ class HolidayLightingCoordinator:
         self._is_baseline_active = True
         self._is_holiday_active = False
         self._is_active = True
+        self._refresh_wled_watchers()
         self._update_entities()
 
     async def _async_evaluate_schedule_trigger(self) -> None:
@@ -1645,6 +1714,7 @@ class HolidayLightingCoordinator:
             # Exterior lights should be OFF
             if self._is_exterior_active or self._active_lights:
                 _LOGGER.info("PassableSmartLighting: Exterior schedule window ended. Turning off exterior lights.")
+                self._clear_wled_auto_heal_state()
                 ctx = Context()
                 self.engine.register_engine_context(ctx.id, ttl_sec=30.0)
                 for light_id in list(self._active_lights):
@@ -1706,6 +1776,8 @@ class HolidayLightingCoordinator:
         )
 
         activated_scenes: Set[str] = set()
+        if preview_holiday is None:
+            self._clear_wled_auto_heal_state()
 
         for light_id in ordered_lights:
             # Check presence simulation arbitration
@@ -1722,6 +1794,8 @@ class HolidayLightingCoordinator:
             mode = eff_cfg.get("light_mode", LIGHT_MODE_RGB)
             brightness_pct = int(eff_cfg.get("brightness_pct", holiday.get("brightness_pct", 100)))
             success = False
+            applied_mode: Optional[str] = None
+            applied_cfg: Dict[str, Any] = eff_cfg
 
             # Mode 0: Explicitly Keep Off for this holiday
             if mode == LIGHT_MODE_OFF:
@@ -1732,6 +1806,8 @@ class HolidayLightingCoordinator:
                         {ATTR_ENTITY_ID: light_id},
                         context=ctx,
                     )
+                    if preview_holiday is None:
+                        self._record_wled_targets_for_light(light_id, LIGHT_MODE_OFF, eff_cfg, brightness_pct)
                 except Exception as err:
                     _LOGGER.warning("PassableSmartLighting: Failed to turn off overridden light '%s': %s", light_id, err)
                 continue
@@ -1797,6 +1873,8 @@ class HolidayLightingCoordinator:
                 success = await self._async_apply_wled_preset_to_light(
                     light_id, eff_cfg, brightness_pct, ctx
                 )
+                if success:
+                    applied_mode = LIGHT_MODE_WLED_PRESET
 
             # Mode 2: Hardware Bulb / WLED Firmware Effect (e.g. Twinklefox, Fire 2012, fire, candle)
             if not success and (
@@ -1810,6 +1888,10 @@ class HolidayLightingCoordinator:
                     success = await self._async_apply_effect_to_light(
                         light_id, str(effect_name).strip(), eff_cfg, brightness_pct, ctx
                     )
+                    if success:
+                        applied_mode = LIGHT_MODE_EFFECT
+                        if eff_cfg.get("effect") != str(effect_name).strip():
+                            applied_cfg = {**eff_cfg, "effect": str(effect_name).strip()}
 
             # Mode 3: Color Temp (Kelvin)
             if not success and mode == LIGHT_MODE_COLOR_TEMP:
@@ -1831,6 +1913,7 @@ class HolidayLightingCoordinator:
                         context=ctx,
                     )
                     success = True
+                    applied_mode = LIGHT_MODE_COLOR_TEMP
                 except Exception as err:
                     _LOGGER.warning("PassableSmartLighting: Failed to set kelvin on '%s': %s", light_id, err)
 
@@ -1851,8 +1934,12 @@ class HolidayLightingCoordinator:
                         svc_data,
                         context=ctx,
                     )
+                    applied_mode = LIGHT_MODE_RGB
                 except Exception as err:
                     _LOGGER.error("PassableSmartLighting: Failed to turn on light '%s': %s", light_id, err)
+
+            if preview_holiday is None and applied_mode is not None:
+                self._record_wled_targets_for_light(light_id, applied_mode, applied_cfg, brightness_pct)
 
         # Actuate decoration plugs if enabled
         if self.decorations_enabled and holiday.get("decorations_on", True):
@@ -1862,6 +1949,8 @@ class HolidayLightingCoordinator:
         self._is_holiday_active = True
         self._is_baseline_active = False
         self._is_active = True
+        if preview_holiday is None:
+            self._refresh_wled_watchers()
         self._update_entities()
 
     async def _async_turn_on_decorations(self, context: Optional[Context] = None) -> None:
@@ -1898,6 +1987,7 @@ class HolidayLightingCoordinator:
 
     async def async_turn_off_holiday_lighting(self) -> None:
         """Turn off all active holiday lights and decorations."""
+        self._clear_wled_auto_heal_state()
         if self._preview_unsub:
             try:
                 self._preview_unsub()
@@ -2010,8 +2100,424 @@ class HolidayLightingCoordinator:
             "icon": icon,
         }
 
+    def _discover_wled_uptime_sensor(self, leaf_id: str) -> Optional[str]:
+        """Find an enabled sibling uptime sensor on the same WLED device, if any."""
+        try:
+            reg = er.async_get(self.hass)
+            if not reg or not getattr(reg, "entities", None):
+                return None
+            ent_entry = reg.async_get(leaf_id) if hasattr(reg, "async_get") else reg.entities.get(leaf_id)
+            dev_id = getattr(ent_entry, "device_id", None) if ent_entry else None
+            if not dev_id:
+                return None
+            for entry in reg.entities.values():
+                if getattr(entry, "device_id", None) != dev_id or getattr(entry, "disabled", False):
+                    continue
+                eid = getattr(entry, "entity_id", None)
+                if not eid or not eid.startswith("sensor."):
+                    continue
+                key_text = f"{eid} {getattr(entry, 'unique_id', '') or ''} {getattr(entry, 'translation_key', '') or ''}".lower()
+                if "uptime" in key_text:
+                    return eid
+        except Exception:
+            pass
+        return None
+
+    def _build_wled_target_record(
+        self,
+        leaf_id: str,
+        source_light_id: str,
+        mode: str,
+        cfg: Dict[str, Any],
+        brightness_pct: int,
+        companions: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        """Build a normalized per-leaf expected WLED state record for auto-heal."""
+        cfg_copy = copy.deepcopy(cfg) if isinstance(cfg, dict) else {}
+        cfg_copy["light_mode"] = mode
+        cfg_copy["brightness_pct"] = int(brightness_pct)
+
+        if mode == LIGHT_MODE_EFFECT:
+            expected_effect = str(cfg.get("effect") or "").strip()
+            expected_palette = str(cfg.get("wled_palette") or "").strip()
+            expected_speed = cfg.get("effect_speed")
+            expected_intensity = cfg.get("effect_intensity")
+        elif mode in (LIGHT_MODE_COLOR_TEMP, LIGHT_MODE_RGB):
+            expected_effect = "Solid"
+            expected_palette = "Default"
+            expected_speed = None
+            expected_intensity = None
+        else:
+            expected_effect = ""
+            expected_palette = ""
+            expected_speed = None
+            expected_intensity = None
+
+        expected_preset = (
+            str(cfg.get("wled_preset") or "").strip()
+            if mode == LIGHT_MODE_WLED_PRESET
+            else ""
+        )
+        expected_kelvin = (
+            clamp_kelvin_for_entity(self.hass, leaf_id, int(cfg.get("color_temp_kelvin", 2700)))
+            if mode == LIGHT_MODE_COLOR_TEMP
+            else None
+        )
+
+        return {
+            "leaf_id": leaf_id,
+            "source_light_id": source_light_id,
+            "mode": mode,
+            "cfg": cfg_copy,
+            "brightness_pct": int(brightness_pct),
+            "expected_effect": expected_effect,
+            "expected_palette": expected_palette,
+            "expected_preset": expected_preset,
+            "expected_speed": expected_speed,
+            "expected_intensity": expected_intensity,
+            "expected_kelvin": expected_kelvin,
+            "companions": companions,
+            "uptime_sensor": self._discover_wled_uptime_sensor(leaf_id),
+            "applied_at": time.monotonic(),
+        }
+
+    def _record_wled_targets_for_light(
+        self, light_id: str, mode: str, cfg: Dict[str, Any], brightness_pct: int
+    ) -> None:
+        """Record expected WLED state for each leaf WLED controller behind light_id."""
+        for leaf_id in get_light_members(self.hass, light_id):
+            companions = _discover_single_light_companions(self.hass, leaf_id)
+            if not companions.get("is_wled"):
+                continue
+            self._wled_expected_targets[leaf_id] = self._build_wled_target_record(
+                leaf_id, light_id, mode, cfg, brightness_pct, companions
+            )
+            self._wled_manually_overridden.discard(leaf_id)
+            self._wled_was_unavailable.discard(leaf_id)
+
+    def _clear_wled_auto_heal_state(self) -> None:
+        """Cancel all WLED auto-heal timers/watchers and clear expected targets."""
+        for unsub in self._wled_heal_timers.values():
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._wled_heal_timers.clear()
+        for unsub in self._wled_watch_unsubs:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._wled_watch_unsubs.clear()
+        if self._wled_heal_poll_unsub:
+            try:
+                self._wled_heal_poll_unsub()
+            except Exception:
+                pass
+            self._wled_heal_poll_unsub = None
+        self._wled_expected_targets.clear()
+        self._wled_manually_overridden.clear()
+        self._wled_was_unavailable.clear()
+
+    def _schedule_wled_heal_poll(self) -> None:
+        """Schedule periodic safety-net drift check across tracked WLED leaves."""
+        if self._wled_heal_poll_unsub:
+            try:
+                self._wled_heal_poll_unsub()
+            except Exception:
+                pass
+            self._wled_heal_poll_unsub = None
+
+        if not self.wled_auto_heal_enabled or not self._wled_expected_targets or not self._is_exterior_active:
+            return
+
+        @callback
+        def _poll_fired(_now: Any) -> None:
+            self._wled_heal_poll_unsub = None
+            if not self.wled_auto_heal_enabled or not self._is_exterior_active or self._preview_holiday is not None:
+                return
+            for leaf_id in list(self._wled_expected_targets.keys()):
+                self.hass.async_create_task(self._async_check_and_heal_wled_leaf(leaf_id))
+            self._schedule_wled_heal_poll()
+
+        self._wled_heal_poll_unsub = async_call_later(
+            self.hass, WLED_AUTO_HEAL_POLL_INTERVAL_SEC, _poll_fired
+        )
+
+    def _schedule_wled_leaf_check(self, leaf_id: str, delay_sec: float = WLED_AUTO_HEAL_DEBOUNCE_SEC) -> None:
+        """Debounce a drift check for a single WLED leaf controller."""
+        existing = self._wled_heal_timers.pop(leaf_id, None)
+        if existing:
+            try:
+                existing()
+            except Exception:
+                pass
+
+        @callback
+        def _check_fired(_now: Any) -> None:
+            self._wled_heal_timers.pop(leaf_id, None)
+            self.hass.async_create_task(self._async_check_and_heal_wled_leaf(leaf_id))
+
+        self._wled_heal_timers[leaf_id] = async_call_later(self.hass, max(0.1, delay_sec), _check_fired)
+
+    def _refresh_wled_watchers(self) -> None:
+        """Subscribe to state changes on tracked WLED leaf lights and their companion entities."""
+        for unsub in self._wled_watch_unsubs:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._wled_watch_unsubs.clear()
+        if self._wled_heal_poll_unsub:
+            try:
+                self._wled_heal_poll_unsub()
+            except Exception:
+                pass
+            self._wled_heal_poll_unsub = None
+
+        if not self.wled_auto_heal_enabled or not self._wled_expected_targets or not self._is_exterior_active:
+            return
+
+        watched_to_leaf: Dict[str, str] = {}
+        for leaf_id, target in self._wled_expected_targets.items():
+            watched_to_leaf[leaf_id] = leaf_id
+            comps = target.get("companions") or {}
+            for key in ("palette_select", "speed_number", "intensity_number", "preset_select", "playlist_select"):
+                ent = comps.get(key)
+                if ent:
+                    watched_to_leaf[ent] = leaf_id
+            uptime_ent = target.get("uptime_sensor")
+            if uptime_ent:
+                watched_to_leaf[uptime_ent] = leaf_id
+
+        @callback
+        def _handle_wled_state_change(event: Event) -> None:
+            if (
+                self._preview_holiday is not None
+                or not self._is_exterior_active
+                or not self.wled_auto_heal_enabled
+            ):
+                return
+            entity_id = event.data.get("entity_id")
+            if not entity_id or entity_id not in watched_to_leaf:
+                return
+            leaf_id = watched_to_leaf[entity_id]
+            target = self._wled_expected_targets.get(leaf_id)
+            if not target:
+                return
+            if self.engine.is_engine_context(event.context):
+                return
+
+            ctx = event.context
+            is_user_or_external_ha = bool(ctx and (ctx.user_id is not None or ctx.parent_id is not None))
+
+            # Ignore device-originated echoes (e.g. /json/state WebSocket updates) during settle grace
+            if not is_user_or_external_ha:
+                if time.monotonic() - target["applied_at"] < WLED_AUTO_HEAL_SETTLE_GRACE_SEC:
+                    return
+
+            if is_user_or_external_ha:
+                self._wled_manually_overridden.add(leaf_id)
+                pending = self._wled_heal_timers.pop(leaf_id, None)
+                if pending:
+                    try:
+                        pending()
+                    except Exception:
+                        pass
+                _LOGGER.info(
+                    "PassableSmartLighting: WLED Auto-Heal pausing for '%s' (manual/external HA change).",
+                    leaf_id,
+                )
+                return
+
+            new_st = event.data.get("new_state")
+            old_st = event.data.get("old_state")
+            if new_st is None or new_st.state in ("unavailable", "unknown"):
+                if entity_id == leaf_id and (new_st is None or new_st.state == "unavailable"):
+                    self._wled_was_unavailable.add(leaf_id)
+                return
+            if old_st is not None and old_st.state == "unavailable" and entity_id == leaf_id:
+                self._wled_was_unavailable.add(leaf_id)
+
+            self._schedule_wled_leaf_check(leaf_id, delay_sec=WLED_AUTO_HEAL_DEBOUNCE_SEC)
+
+        self._wled_watch_unsubs.append(
+            async_track_state_change_event(self.hass, sorted(watched_to_leaf.keys()), _handle_wled_state_change)
+        )
+        self._schedule_wled_heal_poll()
+
+    def _detect_wled_drift(self, leaf_id: str, target: Dict[str, Any]) -> Optional[str]:
+        """Return a human-readable drift reason if leaf_id no longer matches target, else None."""
+        if leaf_id in self._wled_manually_overridden:
+            return None
+        if self.store.options.get(CONF_HOLIDAY_RESPECT_PRESENCE_SIMULATION, True):
+            if self.engine.is_simulating_presence(leaf_id):
+                return None
+
+        light_st = self.hass.states.get(leaf_id)
+        if not light_st or light_st.state in ("unavailable", "unknown"):
+            return None
+
+        mode = target.get("mode")
+        if mode == LIGHT_MODE_OFF:
+            if light_st.state == "on":
+                return "state='on' (expected 'off')"
+            return None
+
+        if light_st.state != "on":
+            return f"state='{light_st.state}' (expected 'on')"
+
+        mismatches: List[str] = []
+        if target.get("brightness_pct"):
+            curr_bri = light_st.attributes.get("brightness")
+            exp_bri = max(1, min(255, int(round(int(target["brightness_pct"]) * 2.55))))
+            if curr_bri is not None:
+                try:
+                    if abs(int(curr_bri) - exp_bri) > 20:
+                        mismatches.append(f"brightness={curr_bri} (expected ~{exp_bri})")
+                except (TypeError, ValueError):
+                    pass
+
+        curr_eff = str(light_st.attributes.get("effect") or "").strip()
+        curr_color_mode = str(light_st.attributes.get("color_mode") or "").lower()
+        comps = target.get("companions") or {}
+
+        if mode == LIGHT_MODE_EFFECT:
+            exp_eff = str(target.get("expected_effect") or "").strip()
+            if exp_eff and curr_eff.lower() != exp_eff.lower():
+                mismatches.append(f"effect='{curr_eff}' (expected '{exp_eff}')")
+            if exp_eff.lower() not in ("", "solid", "none", "off") and curr_color_mode == "color_temp":
+                mismatches.append("color_mode='color_temp' (expected RGB/effect)")
+
+            pal_ent = comps.get("palette_select")
+            exp_pal = str(target.get("expected_palette") or "").strip()
+            if exp_pal and pal_ent:
+                pal_st = self.hass.states.get(pal_ent)
+                if pal_st and pal_st.state not in ("unavailable", "unknown"):
+                    if str(pal_st.state).strip().lower() != exp_pal.lower():
+                        mismatches.append(f"palette='{pal_st.state}' (expected '{exp_pal}')")
+
+            for num_key, comp_key, label in (
+                ("expected_speed", "speed_number", "speed"),
+                ("expected_intensity", "intensity_number", "intensity"),
+            ):
+                exp_val = target.get(num_key)
+                num_ent = comps.get(comp_key)
+                if exp_val is not None and num_ent:
+                    num_st = self.hass.states.get(num_ent)
+                    if num_st and num_st.state not in ("unavailable", "unknown"):
+                        try:
+                            if abs(float(num_st.state) - float(exp_val)) > 2.0:
+                                mismatches.append(f"{label}={num_st.state} (expected {exp_val})")
+                        except (TypeError, ValueError):
+                            pass
+
+        elif mode == LIGHT_MODE_WLED_PRESET:
+            exp_preset = str(target.get("expected_preset") or "").strip()
+            preset_ent = comps.get("preset_select") or comps.get("playlist_select")
+            if exp_preset and preset_ent:
+                pst = self.hass.states.get(preset_ent)
+                if pst and pst.state not in ("unavailable", "unknown"):
+                    if str(pst.state).strip().lower() != exp_preset.lower():
+                        mismatches.append(f"preset='{pst.state}' (expected '{exp_preset}')")
+            if not mismatches and leaf_id in self._wled_was_unavailable:
+                mismatches.append("reconnected after unavailable (restoring preset)")
+
+        elif mode == LIGHT_MODE_COLOR_TEMP:
+            if curr_eff and curr_eff.lower() not in ("solid", "none", "off"):
+                mismatches.append(f"effect='{curr_eff}' (expected 'Solid')")
+            supported_modes = {
+                str(m).lower() for m in (light_st.attributes.get("supported_color_modes") or [])
+            }
+            if "color_temp" in supported_modes and curr_color_mode != "color_temp":
+                mismatches.append(f"color_mode='{curr_color_mode}' (expected 'color_temp')")
+            exp_kelvin = target.get("expected_kelvin")
+            curr_k = light_st.attributes.get("color_temp_kelvin")
+            if exp_kelvin is not None and curr_k is not None:
+                try:
+                    if abs(int(curr_k) - int(exp_kelvin)) > 250:
+                        mismatches.append(f"color_temp_kelvin={curr_k} (expected ~{exp_kelvin})")
+                except (TypeError, ValueError):
+                    pass
+
+        elif mode == LIGHT_MODE_RGB:
+            if curr_eff and curr_eff.lower() not in ("solid", "none", "off"):
+                mismatches.append(f"effect='{curr_eff}' (expected 'Solid')")
+            if curr_color_mode == "color_temp":
+                mismatches.append("color_mode='color_temp' (expected RGB)")
+
+        if mismatches:
+            return ", ".join(mismatches)
+        if leaf_id in self._wled_was_unavailable and (target.get("cfg") or {}).get("wled_colors"):
+            return "reconnected after unavailable (restoring WLED color slots)"
+        return None
+
+    async def _async_check_and_heal_wled_leaf(self, leaf_id: str) -> bool:
+        """Check a single WLED leaf controller for drift and re-apply its expected look if needed."""
+        if not self._is_exterior_active or self._preview_holiday is not None or not self.wled_auto_heal_enabled:
+            return False
+        target = self._wled_expected_targets.get(leaf_id)
+        if not target or leaf_id in self._wled_manually_overridden:
+            return False
+
+        now_mono = time.monotonic()
+        if now_mono - target["applied_at"] < WLED_AUTO_HEAL_SETTLE_GRACE_SEC:
+            return False
+
+        light_st = self.hass.states.get(leaf_id)
+        if not light_st or light_st.state in ("unavailable", "unknown"):
+            return False
+
+        reason = self._detect_wled_drift(leaf_id, target)
+        self._wled_was_unavailable.discard(leaf_id)
+        if not reason:
+            return False
+
+        history = [ts for ts in self._wled_heal_history.get(leaf_id, []) if now_mono - ts < 3600.0]
+        self._wled_heal_history[leaf_id] = history
+        if history and (now_mono - history[-1]) < WLED_AUTO_HEAL_COOLDOWN_SEC:
+            _LOGGER.debug(
+                "PassableSmartLighting: WLED Auto-Heal cooldown active for '%s'; skipping (%s).",
+                leaf_id,
+                reason,
+            )
+            return False
+        if len(history) >= WLED_AUTO_HEAL_MAX_PER_HOUR:
+            _LOGGER.warning(
+                "PassableSmartLighting: WLED Auto-Heal reached %d heals/hour cap for '%s' (controller may be reboot-looping); pausing auto-heal.",
+                WLED_AUTO_HEAL_MAX_PER_HOUR,
+                leaf_id,
+            )
+            return False
+
+        target["applied_at"] = now_mono
+        ctx = Context()
+        self.engine.register_engine_context(ctx.id, ttl_sec=30.0)
+        _LOGGER.info(
+            "PassableSmartLighting: WLED Auto-Heal restoring '%s' (%s).",
+            leaf_id,
+            reason,
+        )
+        res = await self.async_apply_wled_theme(
+            leaf_id, target["cfg"], context=ctx, record_expected=False
+        )
+        if not res.get("success", True):
+            return False
+
+        history.append(now_mono)
+        self._wled_heal_history[leaf_id] = history
+        self._wled_auto_heal_count += 1
+        self._wled_last_healed = {
+            "entity_id": leaf_id,
+            "reason": reason,
+            "timestamp": dt_util.now().isoformat(),
+        }
+        self._update_entities()
+        return True
+
     def stop(self) -> None:
         """Clean up listeners on unload."""
+        self._clear_wled_auto_heal_state()
         for unsub in self._unsub_listeners:
             try:
                 unsub()
