@@ -2,6 +2,16 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.22.0] - 2026-12-21
+
+### Added
+- **Slim Bento Pills (`layout: bento`) & Ambient Level Capsules (`layout: capsules`) Floor Layouts**: Added two compact Material 3 floor summary layouts alongside existing `tiles`, `rings`, and `rows` options in both the visual card editor and YAML:
+  - `bento`: Balanced 6-column bento pill grid (3+2 for 5 floors, 2-column responsive fallback at narrow widths) with 1-tap icon floor toggles, `on/total · pct%` readouts, and bottom brightness hairlines.
+  - `capsules`: Single-row 5-across vertical capsules with a bottom-up amber fill reflecting active-light coverage (`on/total`) and 1-tap icon toggles.
+
+### Changed
+- **Single-Line Footer Strip**: Updated `.engine-footer-strip` to stay on a single horizontal row (`flex-wrap: nowrap`) with horizontally scrollable chips and a compact right-pinned `Engine ›` link (preventing `Command Center →` from wrapping onto a second line).
+
 ## [2.21.2] - 2026-12-20
 
 ### Fixed

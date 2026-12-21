@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.20.0";
+const CARD_VERSION = "2.22.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -741,7 +741,7 @@ class PassableLightingCard extends LitElement {
 
   getCardSize() {
     const layout = this.config?.layout || "tiles";
-    if (layout === "rings") return 3;
+    if (layout === "rings" || layout === "bento" || layout === "capsules") return 3;
     if (layout === "rows") return 5;
     return 4;
   }
@@ -3209,6 +3209,119 @@ class PassableLightingCard extends LitElement {
     `;
   }
 
+  _renderFloorBentoPills(floors, leafToRoom) {
+    const n = floors.length;
+    const getSpanClass = (idx) => {
+      if (n === 1) return "span-6";
+      if (n === 2 || n === 4) return "span-3";
+      if (n === 3 || n === 6) return "span-2";
+      if (n % 3 === 2) return idx < n - 2 ? "span-2" : "span-3";
+      if (n % 3 === 1) return idx < n - 4 ? "span-2" : "span-3";
+      return "span-2";
+    };
+    return html`
+      <div class="floor-bento-grid">
+        ${floors.map((f, idx) => {
+          const fs = this._getFloorStats(f, leafToRoom);
+          const isOn = fs.on > 0;
+          const isSelected = this._drawerMode === f.id;
+          const spanCls = getSpanClass(idx);
+          const isOddLast = n % 2 === 1 && idx === n - 1;
+          return html`
+            <div
+              class="bento-pill ${spanCls} ${isOddLast ? "bento-odd-last" : ""} ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
+              role="button"
+              tabindex="0"
+              @click=${() => this._toggleDrawer(f.id)}
+              @keydown=${(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  this._toggleDrawer(f.id);
+                }
+              }}
+              title="Tap to expand ${f.name} lights"
+            >
+              <button
+                type="button"
+                class="bento-icon-btn ${isOn ? "lit" : ""}"
+                @click=${(ev) => this._toggleFloor(f, ev)}
+                title="Toggle all ${f.name} lights"
+                aria-label="Toggle all ${f.name} lights"
+              >
+                <ha-icon icon="${f.icon}" style="--mdc-icon-size:15px;"></ha-icon>
+              </button>
+              <div class="bento-text">
+                <div class="bento-name-row">
+                  <span class="bento-name">${f.name}</span>
+                  ${fs.hasOverride
+                    ? html`<span class="override-dot" title="Manual override active"></span>`
+                    : ""}
+                  ${fs.hasNotify
+                    ? html`<span class="notify-dot" title="Visual notification active"></span>`
+                    : ""}
+                </div>
+                <div class="bento-sub ${isOn ? "lit" : ""}">
+                  ${isOn ? `${fs.on}/${fs.total} · ${fs.pct}%` : "Off"}
+                </div>
+              </div>
+              <div class="bento-hairline ${isOn ? "lit" : ""}">
+                <div class="bento-hairline-fill" style="width:${isOn ? fs.pct : 0}%;"></div>
+              </div>
+            </div>
+          `;
+        })}
+      </div>
+    `;
+  }
+
+  _renderFloorCapsules(floors, leafToRoom) {
+    return html`
+      <div class="floor-capsules-grid" style="grid-template-columns:repeat(${Math.min(5, Math.max(1, floors.length))}, minmax(0, 1fr));">
+        ${floors.map((f) => {
+          const fs = this._getFloorStats(f, leafToRoom);
+          const isOn = fs.on > 0;
+          const isSelected = this._drawerMode === f.id;
+          const litRatio = fs.total > 0 ? Math.round((fs.on / fs.total) * 100) : 0;
+          const fillHeight = isOn ? Math.max(14, litRatio) : 0;
+          return html`
+            <div
+              class="capsule-tile ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
+              role="button"
+              tabindex="0"
+              @click=${() => this._toggleDrawer(f.id)}
+              @keydown=${(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  this._toggleDrawer(f.id);
+                }
+              }}
+              title="${f.name}: ${fs.on}/${fs.total} on${isOn ? ` (${fs.pct}% avg brightness)` : ""}"
+            >
+              ${isOn
+                ? html`<div class="capsule-fill" style="height:${fillHeight}%;"></div>`
+                : ""}
+              <button
+                type="button"
+                class="capsule-icon-btn ${isOn ? "lit" : ""}"
+                @click=${(ev) => this._toggleFloor(f, ev)}
+                title="Toggle all ${f.name} lights"
+                aria-label="Toggle all ${f.name} lights"
+              >
+                <ha-icon icon="${f.icon}" style="--mdc-icon-size:14px;"></ha-icon>
+              </button>
+              <span class="capsule-name ${isOn || isSelected ? "lit" : ""}">${f.name}</span>
+              <span class="capsule-count ${isOn ? "lit" : ""}">
+                ${isOn ? `${fs.on}/${fs.total}` : "Off"}
+                ${fs.hasOverride ? html`<span class="override-dot" title="Manual override active"></span>` : ""}
+                ${fs.hasNotify ? html`<span class="notify-dot" title="Visual notification active"></span>` : ""}
+              </span>
+            </div>
+          `;
+        })}
+      </div>
+    `;
+  }
+
   _renderFloorRings(floors, leafToRoom) {
     const r = 16;
     const c = 2 * Math.PI * r;
@@ -4057,8 +4170,10 @@ class PassableLightingCard extends LitElement {
           type="button"
           class="footer-command-link"
           @click=${() => this._openModal("engine")}
+          title="Open Lighting Command Center"
+          aria-label="Open Lighting Command Center"
         >
-          Command Center →
+          Engine ›
         </button>
       </div>
     `;
@@ -10212,11 +10327,15 @@ class PassableLightingCard extends LitElement {
           ${this._renderMasterDimmer(metrics, allLeaves)}
 
           ${floors.length > 0
-            ? layout === "rings"
-              ? this._renderFloorRings(floors, leafToRoom)
-              : layout === "rows"
-                ? this._renderFloorRows(floors, leafToRoom)
-                : this._renderFloorTiles(floors, leafToRoom)
+            ? layout === "bento"
+              ? this._renderFloorBentoPills(floors, leafToRoom)
+              : layout === "capsules"
+                ? this._renderFloorCapsules(floors, leafToRoom)
+                : layout === "rings"
+                  ? this._renderFloorRings(floors, leafToRoom)
+                  : layout === "rows"
+                    ? this._renderFloorRows(floors, leafToRoom)
+                    : this._renderFloorTiles(floors, leafToRoom)
             : html`<div class="drawer-empty">No lights discovered yet.</div>`}
 
           ${c.detail_mode !== "popup"
@@ -10292,6 +10411,8 @@ class PassableLightingCard extends LitElement {
 
       button:focus-visible,
       .light-zone-card:focus-visible,
+      .bento-pill:focus-visible,
+      .capsule-tile:focus-visible,
       .passable-accordion-header:focus-visible,
       .holiday-banner:focus-visible,
       .holiday-light-ov-head:focus-visible,
@@ -10973,6 +11094,238 @@ class PassableLightingCard extends LitElement {
         height: 100%;
         background: var(--m3-amber);
         transition: width var(--m3-effects-default);
+      }
+
+      /* SLIM BENTO PILLS LAYOUT */
+      .floor-bento-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .bento-pill {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 46px;
+        min-width: 0;
+        padding: 6px 8px;
+        border-radius: 14px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .bento-pill.span-2 { grid-column: span 2; }
+      .bento-pill.span-3 { grid-column: span 3; }
+      .bento-pill.span-6 { grid-column: span 6; }
+      @container (max-width: 340px) {
+        .floor-bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .bento-pill.span-2,
+        .bento-pill.span-3,
+        .bento-pill.span-6 { grid-column: span 1; }
+        .bento-pill.bento-odd-last { grid-column: span 2; }
+      }
+      .bento-pill:hover {
+        background: color-mix(in srgb, var(--m3-surface) 92%, var(--m3-on-surface));
+        border-color: color-mix(in srgb, var(--m3-primary) 42%, transparent);
+      }
+      .bento-pill:active {
+        transform: scale(0.97);
+      }
+      .bento-pill.lit {
+        background: color-mix(in srgb, var(--m3-amber) 11%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-amber) 40%, transparent);
+      }
+      .bento-pill.selected {
+        border-color: var(--m3-primary);
+        box-shadow: 0 0 0 1px var(--m3-primary);
+      }
+      .bento-icon-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 10px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        color: var(--m3-on-surface-variant);
+        cursor: pointer;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .bento-icon-btn:active {
+        transform: scale(0.9);
+      }
+      .bento-icon-btn.lit {
+        background: color-mix(in srgb, var(--m3-amber) 20%, transparent);
+        border-color: color-mix(in srgb, var(--m3-amber) 45%, transparent);
+        color: var(--m3-amber);
+      }
+      .bento-text {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        line-height: 1.2;
+      }
+      .bento-name-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+      }
+      .bento-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--m3-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .bento-pill.lit .bento-name,
+      .bento-pill.selected .bento-name {
+        color: var(--m3-on-surface);
+      }
+      .bento-sub {
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .bento-sub.lit {
+        color: var(--m3-amber);
+        font-weight: 600;
+      }
+      .bento-hairline {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2.5px;
+        background: transparent;
+      }
+      .bento-hairline.lit {
+        background: color-mix(in srgb, var(--m3-on-surface-variant) 14%, transparent);
+      }
+      .bento-hairline-fill {
+        height: 100%;
+        background: var(--m3-amber);
+        transition: width var(--m3-effects-default);
+      }
+
+      /* AMBIENT LEVEL CAPSULES LAYOUT */
+      .floor-capsules-grid {
+        display: grid;
+        gap: 6px;
+      }
+      .capsule-tile {
+        position: relative;
+        overflow: hidden;
+        height: 84px;
+        min-width: 0;
+        padding: 8px 4px;
+        border-radius: var(--m3-radius-lg);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        cursor: pointer;
+        box-sizing: border-box;
+        transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .capsule-tile:hover {
+        background: color-mix(in srgb, var(--m3-surface) 92%, var(--m3-on-surface));
+        border-color: color-mix(in srgb, var(--m3-primary) 42%, transparent);
+      }
+      .capsule-tile:active {
+        transform: scale(0.96);
+      }
+      .capsule-tile.lit {
+        border-color: color-mix(in srgb, var(--m3-amber) 42%, transparent);
+      }
+      .capsule-tile.selected {
+        border-color: var(--m3-primary);
+        box-shadow: 0 0 0 1px var(--m3-primary);
+      }
+      .capsule-fill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(
+          180deg,
+          color-mix(in srgb, var(--m3-amber) 24%, transparent) 0%,
+          color-mix(in srgb, var(--m3-amber) 10%, transparent) 100%
+        );
+        border-top: 2px solid var(--m3-amber);
+        pointer-events: none;
+        transition: height var(--m3-effects-default);
+      }
+      .capsule-icon-btn {
+        position: relative;
+        z-index: 1;
+        width: 28px;
+        height: 28px;
+        border-radius: var(--m3-radius-full);
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        color: var(--m3-on-surface-variant);
+        cursor: pointer;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .capsule-icon-btn:active {
+        transform: scale(0.9);
+      }
+      .capsule-icon-btn.lit {
+        background: var(--m3-amber);
+        border-color: var(--m3-amber);
+        color: var(--m3-on-primary, #fff);
+      }
+      .capsule-name {
+        position: relative;
+        z-index: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--m3-on-surface-variant);
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-align: center;
+        line-height: 1.2;
+      }
+      .capsule-name.lit {
+        color: var(--m3-on-surface);
+      }
+      .capsule-count {
+        position: relative;
+        z-index: 1;
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface-variant);
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        line-height: 1.2;
+      }
+      .capsule-count.lit {
+        color: var(--m3-amber);
       }
 
       /* RINGS LAYOUT */
@@ -11869,15 +12222,25 @@ class PassableLightingCard extends LitElement {
         padding-top: 6px;
         border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 60%, transparent);
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
+        min-width: 0;
       }
       .footer-chips {
         display: flex;
-        flex-wrap: wrap;
+        align-items: center;
+        flex-wrap: nowrap;
         gap: 5px;
+        min-width: 0;
+        flex: 1;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+      .footer-chips::-webkit-scrollbar {
+        display: none;
       }
       .footer-chip {
         display: inline-flex;
@@ -11892,6 +12255,8 @@ class PassableLightingCard extends LitElement {
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
         transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
       }
@@ -11916,6 +12281,11 @@ class PassableLightingCard extends LitElement {
         font-weight: 700;
       }
       .footer-command-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+        white-space: nowrap;
         background: none;
         border: none;
         padding: 4px 6px;
@@ -14212,7 +14582,9 @@ class PassableLightingCardEditor extends LitElement {
               .value=${c.layout || "tiles"}
               @change=${(ev) => this._onFieldChange(ev, "layout")}
             >
-              <option value="tiles">Compact Floor Tiles (Recommended)</option>
+              <option value="tiles">Compact Floor Tiles (Default)</option>
+              <option value="bento">Slim Bento Pills</option>
+              <option value="capsules">Ambient Level Capsules</option>
               <option value="rings">5-Across Progress Rings</option>
               <option value="rows">Stacked Floor Rows</option>
             </select>
