@@ -221,7 +221,7 @@ When configured via the Native UI, the integration provisions a room Device with
 
 ### Highlights
 - **Whole-Home Control & Recursive Drill-Down:** Automatically expands nested floor/room light groups (or falls back to Home Assistant's Floor & Area registry) with an inline active-light and per-floor drawer to toggle or dim individual bulbs in 1–2 taps.
-- **5 Selectable Floor Layouts:** Choose `tiles` (default compact 2-column HVAC-matched tiles), `bento` (slim bento pills with icon toggle + count/brightness), `capsules` (5-across ambient level capsules filled by active-light ratio), `rings` (5-across progress rings), or `rows` (full-width stacked rows) via the visual card editor or YAML.
+- **5 Selectable Floor Layouts:** Choose `tiles` (default compact 2-column HVAC-matched tiles), `bento` (slim bento pills with count/brightness — tap to expand, hold to toggle), `capsules` (5-across ambient level capsules filled by active-light ratio — tap to expand, hold to toggle), `rings` (5-across progress rings), or `rows` (full-width stacked rows) via the visual card editor or YAML.
 - **Built-In 4-Tab Command Center Modal:**
   - **Lights:** Filter by `Active` or floor, toggle room `Auto` / `Circadian`, clear active overrides and visual notifications, and control individual lamps.
   - **Engine:** Adjust room Target Lux steppers, toggle room `Auto` / `Circ`, inspect learned Lux Yield Curves (`lx/%`), trigger curve calibration, clear active overrides or notifications, reset learning datasets, and open the live-reactive **Configure Room Settings** editor (`mdi:cog-outline`) where Late Night, Media, Bypass, and Notification fields show/hide dynamically as you toggle them.

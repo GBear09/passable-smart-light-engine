@@ -2,6 +2,11 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.22.1] - 2026-12-21
+
+### Fixed
+- **Bento Pills & Ambient Capsules Tap/Hold Interaction**: Unified `layout: bento` and `layout: capsules` to match `layout: rings` — tapping anywhere on a pill or capsule (including its icon) opens that floor's light controls, and a long press (450ms) toggles all lights on that floor on/off.
+
 ## [2.22.0] - 2026-12-21
 
 ### Added

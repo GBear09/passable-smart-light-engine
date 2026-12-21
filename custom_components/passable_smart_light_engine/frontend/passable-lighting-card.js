@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.22.0";
+const CARD_VERSION = "2.22.1";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -3228,28 +3228,19 @@ class PassableLightingCard extends LitElement {
           const spanCls = getSpanClass(idx);
           const isOddLast = n % 2 === 1 && idx === n - 1;
           return html`
-            <div
+            <button
+              type="button"
               class="bento-pill ${spanCls} ${isOddLast ? "bento-odd-last" : ""} ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
-              role="button"
-              tabindex="0"
-              @click=${() => this._toggleDrawer(f.id)}
-              @keydown=${(ev) => {
-                if (ev.key === "Enter" || ev.key === " ") {
-                  ev.preventDefault();
-                  this._toggleDrawer(f.id);
-                }
-              }}
-              title="Tap to expand ${f.name} lights"
+              @pointerdown=${() => this._handleRingPointerDown(f)}
+              @pointerup=${() => this._handleRingPointerUp()}
+              @pointercancel=${() => this._handleRingPointerCancel()}
+              @pointerleave=${() => this._handleRingPointerCancel()}
+              @click=${(ev) => this._handleRingClick(f, ev)}
+              title="Tap: expand ${f.name} • Hold: toggle ${f.name}"
             >
-              <button
-                type="button"
-                class="bento-icon-btn ${isOn ? "lit" : ""}"
-                @click=${(ev) => this._toggleFloor(f, ev)}
-                title="Toggle all ${f.name} lights"
-                aria-label="Toggle all ${f.name} lights"
-              >
+              <div class="bento-icon-wrap ${isOn ? "lit" : ""}">
                 <ha-icon icon="${f.icon}" style="--mdc-icon-size:15px;"></ha-icon>
-              </button>
+              </div>
               <div class="bento-text">
                 <div class="bento-name-row">
                   <span class="bento-name">${f.name}</span>
@@ -3267,7 +3258,7 @@ class PassableLightingCard extends LitElement {
               <div class="bento-hairline ${isOn ? "lit" : ""}">
                 <div class="bento-hairline-fill" style="width:${isOn ? fs.pct : 0}%;"></div>
               </div>
-            </div>
+            </button>
           `;
         })}
       </div>
@@ -3284,38 +3275,29 @@ class PassableLightingCard extends LitElement {
           const litRatio = fs.total > 0 ? Math.round((fs.on / fs.total) * 100) : 0;
           const fillHeight = isOn ? Math.max(14, litRatio) : 0;
           return html`
-            <div
+            <button
+              type="button"
               class="capsule-tile ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
-              role="button"
-              tabindex="0"
-              @click=${() => this._toggleDrawer(f.id)}
-              @keydown=${(ev) => {
-                if (ev.key === "Enter" || ev.key === " ") {
-                  ev.preventDefault();
-                  this._toggleDrawer(f.id);
-                }
-              }}
-              title="${f.name}: ${fs.on}/${fs.total} on${isOn ? ` (${fs.pct}% avg brightness)` : ""}"
+              @pointerdown=${() => this._handleRingPointerDown(f)}
+              @pointerup=${() => this._handleRingPointerUp()}
+              @pointercancel=${() => this._handleRingPointerCancel()}
+              @pointerleave=${() => this._handleRingPointerCancel()}
+              @click=${(ev) => this._handleRingClick(f, ev)}
+              title="Tap: expand ${f.name} • Hold: toggle ${f.name} (${fs.on}/${fs.total}${isOn ? `, ${fs.pct}% avg` : ""})"
             >
               ${isOn
                 ? html`<div class="capsule-fill" style="height:${fillHeight}%;"></div>`
                 : ""}
-              <button
-                type="button"
-                class="capsule-icon-btn ${isOn ? "lit" : ""}"
-                @click=${(ev) => this._toggleFloor(f, ev)}
-                title="Toggle all ${f.name} lights"
-                aria-label="Toggle all ${f.name} lights"
-              >
+              <div class="capsule-icon-wrap ${isOn ? "lit" : ""}">
                 <ha-icon icon="${f.icon}" style="--mdc-icon-size:14px;"></ha-icon>
-              </button>
+              </div>
               <span class="capsule-name ${isOn || isSelected ? "lit" : ""}">${f.name}</span>
               <span class="capsule-count ${isOn ? "lit" : ""}">
                 ${isOn ? `${fs.on}/${fs.total}` : "Off"}
                 ${fs.hasOverride ? html`<span class="override-dot" title="Manual override active"></span>` : ""}
                 ${fs.hasNotify ? html`<span class="notify-dot" title="Visual notification active"></span>` : ""}
               </span>
-            </div>
+            </button>
           `;
         })}
       </div>
@@ -11114,6 +11096,10 @@ class PassableLightingCard extends LitElement {
         border-radius: 14px;
         background: var(--m3-surface);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        font-family: inherit;
+        text-align: left;
+        user-select: none;
+        -webkit-user-select: none;
         cursor: pointer;
         box-sizing: border-box;
         transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
@@ -11143,7 +11129,7 @@ class PassableLightingCard extends LitElement {
         border-color: var(--m3-primary);
         box-shadow: 0 0 0 1px var(--m3-primary);
       }
-      .bento-icon-btn {
+      .bento-icon-wrap {
         width: 28px;
         height: 28px;
         border-radius: 10px;
@@ -11155,13 +11141,10 @@ class PassableLightingCard extends LitElement {
         background: var(--m3-surface-high);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         color: var(--m3-on-surface-variant);
-        cursor: pointer;
-        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+        pointer-events: none;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
       }
-      .bento-icon-btn:active {
-        transform: scale(0.9);
-      }
-      .bento-icon-btn.lit {
+      .bento-icon-wrap.lit {
         background: color-mix(in srgb, var(--m3-amber) 20%, transparent);
         border-color: color-mix(in srgb, var(--m3-amber) 45%, transparent);
         color: var(--m3-amber);
@@ -11239,6 +11222,10 @@ class PassableLightingCard extends LitElement {
         justify-content: space-between;
         background: var(--m3-surface);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        font-family: inherit;
+        text-align: center;
+        user-select: none;
+        -webkit-user-select: none;
         cursor: pointer;
         box-sizing: border-box;
         transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
@@ -11271,7 +11258,7 @@ class PassableLightingCard extends LitElement {
         pointer-events: none;
         transition: height var(--m3-effects-default);
       }
-      .capsule-icon-btn {
+      .capsule-icon-wrap {
         position: relative;
         z-index: 1;
         width: 28px;
@@ -11285,13 +11272,10 @@ class PassableLightingCard extends LitElement {
         background: var(--m3-surface-high);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         color: var(--m3-on-surface-variant);
-        cursor: pointer;
-        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+        pointer-events: none;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast), color var(--m3-effects-fast);
       }
-      .capsule-icon-btn:active {
-        transform: scale(0.9);
-      }
-      .capsule-icon-btn.lit {
+      .capsule-icon-wrap.lit {
         background: var(--m3-amber);
         border-color: var(--m3-amber);
         color: var(--m3-on-primary, #fff);
