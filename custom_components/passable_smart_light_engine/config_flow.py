@@ -713,13 +713,23 @@ def _build_lighting_mode_fields(
             vol.Optional("rgb_color", default=defaults.get("rgb_color", [255, 140, 0]))
         ] = selector.ColorRGBSelector()
     elif mode == LIGHT_MODE_WLED_PRESET:
-        default_preset_ent = str(
-            defaults.get("wled_preset_entity")
-            or companions.get("preset_select")
-            or companions.get("playlist_select")
-            or companions.get("scene_select")
-            or ""
-        )
+        is_group = bool(companions.get("is_group"))
+        raw_preset_ent = str(defaults.get("wled_preset_entity") or "").strip()
+        if is_group:
+            group_preset_ents = (
+                set(companions.get("preset_selects") or [])
+                | set(companions.get("playlist_selects") or [])
+                | set(companions.get("scene_selects") or [])
+            )
+            default_preset_ent = "" if raw_preset_ent in group_preset_ents else raw_preset_ent
+        else:
+            default_preset_ent = str(
+                raw_preset_ent
+                or companions.get("preset_select")
+                or companions.get("playlist_select")
+                or companions.get("scene_select")
+                or ""
+            )
         curr_preset = str(defaults.get("wled_preset") or "")
         preset_opts = _discover_select_options(hass, "preset", target_light_id, curr_preset)
         fields[
@@ -734,9 +744,13 @@ def _build_lighting_mode_fields(
         )
     elif mode == LIGHT_MODE_EFFECT:
         curr_palette = str(defaults.get("wled_palette") or "")
-        default_pal_ent = str(
-            defaults.get("wled_palette_entity") or companions.get("palette_select") or ""
-        )
+        is_group = bool(companions.get("is_group"))
+        raw_pal_ent = str(defaults.get("wled_palette_entity") or "").strip()
+        if is_group:
+            group_pal_ents = set(companions.get("palette_selects") or [])
+            default_pal_ent = "" if raw_pal_ent in group_pal_ents else raw_pal_ent
+        else:
+            default_pal_ent = str(raw_pal_ent or companions.get("palette_select") or "")
         palette_opts = _discover_select_options(hass, "palette", target_light_id, curr_palette)
         fields[vol.Optional("effect", default=curr_effect)] = selector.SelectSelector(
             selector.SelectSelectorConfig(

@@ -355,6 +355,39 @@ def discover_light_companions(hass: HomeAssistant, light_entity_id: str) -> Dict
     return _discover_single_light_companions(hass, light_entity_id)
 
 
+def _resolve_wled_companion_selects(
+    companions: Dict[str, Any], explicit_entity: str, kind: str
+) -> List[str]:
+    """Resolve palette or preset select entities, fanning out legacy single-member group values."""
+    clean_explicit = str(explicit_entity or "").strip()
+    is_group = bool(companions.get("is_group"))
+
+    if kind == "palette":
+        discovered = list(companions.get("palette_selects") or [])
+        if not clean_explicit:
+            return discovered
+        if is_group and clean_explicit in discovered:
+            return discovered
+        return [clean_explicit]
+
+    if kind == "preset":
+        preset_list = list(companions.get("preset_selects") or [])
+        playlist_list = list(companions.get("playlist_selects") or [])
+        scene_list = list(companions.get("scene_selects") or [])
+        if not clean_explicit:
+            return preset_list or playlist_list or scene_list
+        if is_group:
+            if clean_explicit in preset_list:
+                return preset_list
+            if clean_explicit in playlist_list:
+                return playlist_list
+            if clean_explicit in scene_list:
+                return scene_list
+        return [clean_explicit]
+
+    return [clean_explicit] if clean_explicit else []
+
+
 def build_light_capabilities_map(hass: HomeAssistant) -> Dict[str, Dict[str, Any]]:
     """Build capability & companion entity map across all light entities (and light groups) in Home Assistant."""
     by_device: Dict[str, List[Any]] = {}
@@ -1220,14 +1253,7 @@ class HolidayLightingCoordinator:
         """Apply a WLED preset/playlist across a light or every member controller of a WLED group."""
         companions = discover_light_companions(self.hass, light_id)
         explicit_ent = str(cfg.get("wled_preset_entity") or "").strip()
-        if explicit_ent:
-            preset_ents = [explicit_ent]
-        else:
-            preset_ents = (
-                list(companions.get("preset_selects") or [])
-                or list(companions.get("playlist_selects") or [])
-                or list(companions.get("scene_selects") or [])
-            )
+        preset_ents = _resolve_wled_companion_selects(companions, explicit_ent, "preset")
         preset_val = str(cfg.get("wled_preset") or "").strip()
         if not preset_ents or not preset_val:
             return False
@@ -1350,7 +1376,7 @@ class HolidayLightingCoordinator:
         companions = discover_light_companions(self.hass, light_id)
         pal_val = str(cfg.get("wled_palette") or "").strip()
         explicit_pal_ent = str(cfg.get("wled_palette_entity") or "").strip()
-        pal_ents = [explicit_pal_ent] if explicit_pal_ent else list(companions.get("palette_selects") or [])
+        pal_ents = _resolve_wled_companion_selects(companions, explicit_pal_ent, "palette")
 
         if pal_val and pal_ents:
             for pent in pal_ents:
@@ -2131,11 +2157,24 @@ class HolidayLightingCoordinator:
         cfg: Dict[str, Any],
         brightness_pct: int,
         companions: Dict[str, Any],
+        group_companions: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Build a normalized per-leaf expected WLED state record for auto-heal."""
         cfg_copy = copy.deepcopy(cfg) if isinstance(cfg, dict) else {}
         cfg_copy["light_mode"] = mode
         cfg_copy["brightness_pct"] = int(brightness_pct)
+        if source_light_id != leaf_id and group_companions:
+            explicit_pal = str(cfg_copy.get("wled_palette_entity") or "").strip()
+            if explicit_pal and explicit_pal in (group_companions.get("palette_selects") or []):
+                cfg_copy["wled_palette_entity"] = ""
+            explicit_pre = str(cfg_copy.get("wled_preset_entity") or "").strip()
+            if explicit_pre:
+                if explicit_pre in (group_companions.get("playlist_selects") or []):
+                    cfg_copy["wled_preset_entity"] = str(companions.get("playlist_select") or "")
+                elif explicit_pre in (group_companions.get("preset_selects") or []):
+                    cfg_copy["wled_preset_entity"] = str(companions.get("preset_select") or "")
+                elif explicit_pre in (group_companions.get("scene_selects") or []):
+                    cfg_copy["wled_preset_entity"] = str(companions.get("scene_select") or "")
 
         if mode == LIGHT_MODE_EFFECT:
             expected_effect = str(cfg.get("effect") or "").strip()
@@ -2185,12 +2224,14 @@ class HolidayLightingCoordinator:
         self, light_id: str, mode: str, cfg: Dict[str, Any], brightness_pct: int
     ) -> None:
         """Record expected WLED state for each leaf WLED controller behind light_id."""
-        for leaf_id in get_light_members(self.hass, light_id):
+        members = get_light_members(self.hass, light_id)
+        group_companions = discover_light_companions(self.hass, light_id) if len(members) > 1 else None
+        for leaf_id in members:
             companions = _discover_single_light_companions(self.hass, leaf_id)
             if not companions.get("is_wled"):
                 continue
             self._wled_expected_targets[leaf_id] = self._build_wled_target_record(
-                leaf_id, light_id, mode, cfg, brightness_pct, companions
+                leaf_id, light_id, mode, cfg, brightness_pct, companions, group_companions=group_companions
             )
             self._wled_manually_overridden.discard(leaf_id)
             self._wled_was_unavailable.discard(leaf_id)
@@ -2414,7 +2455,11 @@ class HolidayLightingCoordinator:
 
         elif mode == LIGHT_MODE_WLED_PRESET:
             exp_preset = str(target.get("expected_preset") or "").strip()
-            preset_ent = comps.get("preset_select") or comps.get("playlist_select")
+            preset_ent = (
+                str((target.get("cfg") or {}).get("wled_preset_entity") or "").strip()
+                or comps.get("preset_select")
+                or comps.get("playlist_select")
+            )
             if exp_preset and preset_ent:
                 pst = self.hass.states.get(preset_ent)
                 if pst and pst.state not in ("unavailable", "unknown"):

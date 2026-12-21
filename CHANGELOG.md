@@ -2,6 +2,14 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.21.2] - 2026-12-20
+
+### Fixed
+- **WLED Light Group Palette & Preset Fan-Out**:
+  - Added `_resolve_wled_companion_selects()` in `holiday_lighting.py` so applying an effect palette or WLED preset/playlist on a Light Group fans out to **every** member controller even when a legacy saved override contains only the first member's `wled_palette_entity` or `wled_preset_entity` (while still preserving genuine external entity overrides).
+  - Updated `_build_wled_target_record()` / `_record_wled_targets_for_light()` and `_detect_wled_drift()` so WLED Auto-Heal stores and checks each leaf controller's own palette/preset/playlist select entity rather than copying the first member's entity across all leaves.
+  - Stopped `passable-lighting-card.js` and `config_flow.py` from pre-filling single-member `wled_palette_entity` / `wled_preset_entity` values on Light Groups, clearing legacy single-member values when overrides are edited/saved.
+
 ## [2.21.1] - 2026-12-16
 
 ### Fixed

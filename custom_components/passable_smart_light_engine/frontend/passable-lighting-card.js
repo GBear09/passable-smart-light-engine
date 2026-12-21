@@ -5830,13 +5830,22 @@ class PassableLightingCard extends LitElement {
       const wsHoliday = this._wsData?.holiday_exterior || {};
       const caps = wsHoliday.light_capabilities?.[lightId] || {};
       const prev = prevAll[lightId] || {};
+      const groupPresetEnts = caps.is_group
+        ? new Set([
+            ...(caps.preset_selects || []),
+            ...(caps.playlist_selects || []),
+            ...(caps.scene_selects || []),
+          ])
+        : null;
+      const groupPaletteEnts = caps.is_group ? new Set(caps.palette_selects || []) : null;
       const defaultPresetEnt =
-        prev.wled_preset_entity ||
-        caps.preset_select ||
-        caps.playlist_select ||
-        caps.scene_select ||
-        "";
-      const defaultPaletteEnt = prev.wled_palette_entity || caps.palette_select || "";
+        prev.wled_preset_entity && !(groupPresetEnts && groupPresetEnts.has(prev.wled_preset_entity))
+          ? prev.wled_preset_entity
+          : "";
+      const defaultPaletteEnt =
+        prev.wled_palette_entity && !(groupPaletteEnts && groupPaletteEnts.has(prev.wled_palette_entity))
+          ? prev.wled_palette_entity
+          : "";
       nextAll[lightId] = {
         light_mode: prev.light_mode || d.light_mode || "rgb",
         rgb_color: Array.isArray(prev.rgb_color)
@@ -7202,6 +7211,22 @@ class PassableLightingCard extends LitElement {
       const wsHoliday = this._wsData?.holiday_exterior || {};
       const caps = wsHoliday.light_capabilities?.[lightId] || {};
       const prev = prevAll[lightId] || {};
+      const groupPresetEnts = caps.is_group
+        ? new Set([
+            ...(caps.preset_selects || []),
+            ...(caps.playlist_selects || []),
+            ...(caps.scene_selects || []),
+          ])
+        : null;
+      const groupPaletteEnts = caps.is_group ? new Set(caps.palette_selects || []) : null;
+      const defaultPaletteEnt =
+        prev.wled_palette_entity && !(groupPaletteEnts && groupPaletteEnts.has(prev.wled_palette_entity))
+          ? prev.wled_palette_entity
+          : "";
+      const defaultPresetEnt =
+        prev.wled_preset_entity && !(groupPresetEnts && groupPresetEnts.has(prev.wled_preset_entity))
+          ? prev.wled_preset_entity
+          : "";
       nextAll[lightId] = {
         light_mode: prev.light_mode || "color_temp",
         color_temp_kelvin: prev.color_temp_kelvin ?? 2700,
@@ -7209,9 +7234,9 @@ class PassableLightingCard extends LitElement {
         rgb_color: Array.isArray(prev.rgb_color) ? [...prev.rgb_color] : [255, 209, 163],
         effect: prev.effect ?? "",
         wled_palette: prev.wled_palette ?? "",
-        wled_palette_entity: prev.wled_palette_entity || caps.palette_select || "",
+        wled_palette_entity: defaultPaletteEnt,
         wled_preset: prev.wled_preset ?? "",
-        wled_preset_entity: prev.wled_preset_entity || caps.preset_select || "",
+        wled_preset_entity: defaultPresetEnt,
         effect_speed: prev.effect_speed ?? null,
         effect_intensity: prev.effect_intensity ?? null,
         ...(typeof patchOrMode === "string" ? { light_mode: patchOrMode } : patchOrMode),
