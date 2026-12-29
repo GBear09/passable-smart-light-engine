@@ -862,6 +862,94 @@ class TestGridOutageCoordinator(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls_15[-1]["data"]["brightness_pct"], 15)
         self.assertIn(15, writes)
 
+    async def test_group_startup_race_never_turns_on_off_lights_in_group(self) -> None:
+        """Group loading after outage start must never turn on OFF bulbs inside the group."""
+        # Start fresh outage while light.interior_lights does NOT exist in hass.states yet
+        self.hass.states._states.pop("light.interior_lights", None)
+        await self.outage.async_update_options(
+            {
+                CONF_OUTAGE_EXTRA_LIGHTS: ["light.interior_lights"],
+                CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE: False,
+            }
+        )
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+        self.assertTrue(self.outage.is_active)
+        self.hass.services.calls.clear()
+
+        # Simulate group integration finishing startup 11s later with nested group + OFF bulbs
+        self.hass.states.set(
+            "light.basement_stairs",
+            "on",
+            {"brightness": _brightness_for_pct(80), "supported_color_modes": ["brightness"]},
+        )
+        self.hass.states.set("light.bedroom_1", "off", {"supported_color_modes": ["brightness"]})
+        self.hass.states.set("light.bedroom_2", "off", {"supported_color_modes": ["brightness"]})
+        self.hass.states.set(
+            "light.downstairs_group",
+            "on",
+            {
+                "brightness": _brightness_for_pct(80),
+                "supported_color_modes": ["brightness"],
+                "entity_id": ["light.basement_stairs", "light.bedroom_1"],
+            },
+        )
+        self.hass.states.set(
+            "light.interior_lights",
+            "on",
+            {
+                "brightness": _brightness_for_pct(67),
+                "supported_color_modes": ["brightness"],
+                "entity_id": ["light.downstairs_group", "light.bedroom_2"],
+            },
+            fire=True,
+        )
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+
+        called_entities = [c["data"].get("entity_id") for c in self.hass.services.calls]
+        self.assertNotIn("light.interior_lights", called_entities)
+        self.assertNotIn("light.downstairs_group", called_entities)
+        self.assertNotIn("light.bedroom_1", called_entities)
+        self.assertNotIn("light.bedroom_2", called_entities)
+        stair_calls = [
+            c for c in self.hass.services.calls if c["data"].get("entity_id") == "light.basement_stairs"
+        ]
+        self.assertTrue(stair_calls)
+        self.assertEqual(stair_calls[-1]["data"]["brightness_pct"], 50)
+
+    async def test_clamp_light_direct_on_group_expands_only_on_leaves(self) -> None:
+        """Direct _async_clamp_light on a group must expand and clamp only already-ON leaves."""
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+        self.hass.states.set(
+            "light.leaf_on",
+            "on",
+            {"brightness": _brightness_for_pct(90), "supported_color_modes": ["brightness"]},
+        )
+        self.hass.states.set("light.leaf_off", "off", {"supported_color_modes": ["brightness"]})
+        self.hass.states.set(
+            "light.interior_lights",
+            "on",
+            {
+                "brightness": _brightness_for_pct(90),
+                "supported_color_modes": ["brightness"],
+                "entity_id": ["light.leaf_on", "light.leaf_off"],
+            },
+        )
+        self.hass.services.calls.clear()
+
+        await self.outage._async_clamp_light("light.interior_lights", immediate=True)
+
+        called_entities = [c["data"].get("entity_id") for c in self.hass.services.calls]
+        self.assertNotIn("light.interior_lights", called_entities)
+        self.assertNotIn("light.leaf_off", called_entities)
+        on_calls = [
+            c for c in self.hass.services.calls if c["data"].get("entity_id") == "light.leaf_on"
+        ]
+        self.assertTrue(on_calls)
+        self.assertEqual(on_calls[-1]["data"]["brightness_pct"], 50)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,11 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.23.1] - 2026-12-28
+
+### Fixed
+- **Grid Outage Saver Light-Group Startup Race**: Prevented `GridOutageCoordinator` from ever calling `light.turn_on` on a Home Assistant light group entity (such as `light.interior_lights`), which previously could turn on OFF lights across the house when the `group` integration finished loading after `passable_smart_light_engine` during a startup outage. Both `_on_indoor_light_change()` and `_async_clamp_light()` now detect group states, refresh watchers to leaf bulbs, and only clamp individual already-ON leaf lights. Added a one-shot `EVENT_HOMEASSISTANT_STARTED` listener to re-expand light groups once Home Assistant finishes starting.
+
 ## [2.23.0] - 2026-12-28
 
 ### Added

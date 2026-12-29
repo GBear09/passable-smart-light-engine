@@ -6,7 +6,7 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Union
 
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.const import ATTR_ENTITY_ID, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, State, callback
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
@@ -57,6 +57,15 @@ def is_grid_state_offline(state_val: Any) -> bool:
     if not normalized or normalized in ("unknown", "unavailable", "none"):
         return False
     return normalized in OUTAGE_OFFLINE_STATES
+
+
+def _is_light_group_state(state: Optional[State]) -> bool:
+    """Return True if state represents a Home Assistant light group."""
+    if not state:
+        return False
+    attrs = getattr(state, "attributes", None) or {}
+    members = attrs.get("entity_id")
+    return isinstance(members, (list, tuple)) and len(members) > 0
 
 
 def is_light_dimmable(state: Optional[State]) -> bool:
@@ -129,6 +138,7 @@ class GridOutageCoordinator:
 
         self._grid_unsub: Optional[CALLBACK_TYPE] = None
         self._light_watch_unsub: Optional[CALLBACK_TYPE] = None
+        self._started_unsub: Optional[CALLBACK_TYPE] = None
         self._clamp_timers: Dict[str, CALLBACK_TYPE] = {}
 
         self._switch_entity: Any = None
@@ -402,6 +412,21 @@ class GridOutageCoordinator:
             self._options.update(options)
         self._bind_grid_listener()
 
+        if (
+            not getattr(self.hass, "is_running", True)
+            and self._started_unsub is None
+            and hasattr(self.hass, "bus")
+            and hasattr(self.hass.bus, "async_listen_once")
+        ):
+            @callback
+            def _on_ha_started(_event: Event) -> None:
+                self._started_unsub = None
+                self.hass.async_create_task(self._async_on_ha_started())
+
+            self._started_unsub = self.hass.bus.async_listen_once(
+                EVENT_HOMEASSISTANT_STARTED, _on_ha_started
+            )
+
         currently_offline = self.is_grid_offline
         if self.enabled and currently_offline:
             await self._async_on_outage_started(initial=True)
@@ -409,6 +434,14 @@ class GridOutageCoordinator:
             self._is_outage_active = False
             self._refresh_indoor_light_watchers()
             self._notify_state()
+
+    async def _async_on_ha_started(self) -> None:
+        """Re-expand light groups and reconcile outage state after HA finishes starting."""
+        if self.is_active:
+            self._refresh_indoor_light_watchers()
+            await self._async_enforce_outage_conservation(reason="ha_started")
+        elif self.enabled and self.is_grid_offline and not self._is_outage_active:
+            await self._async_on_outage_started(initial=True)
 
     async def async_update_options(self, options: Dict[str, Any]) -> None:
         """Merge updated outage options and reconcile live state immediately."""
@@ -503,6 +536,8 @@ class GridOutageCoordinator:
         # 1. Immediately dim any ON dimmable indoor lights above the cap
         for leaf_id in self.resolve_monitored_indoor_leaf_lights():
             st = self.hass.states.get(leaf_id)
+            if _is_light_group_state(st):
+                continue
             live_pct = _state_brightness_pct(st)
             if live_pct is not None and live_pct > (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
                 await self._async_clamp_light(leaf_id, immediate=True)
@@ -592,6 +627,49 @@ class GridOutageCoordinator:
         if self.is_entity_excluded(entity_id):
             return
 
+        if _is_light_group_state(new_st):
+            # A light group finished loading after startup; switch watchers to leaf bulbs
+            # and evaluate only already-ON leaf lights (never call turn_on on a group).
+            self._refresh_indoor_light_watchers()
+            group_is_initial = bool(
+                old_st is None
+                or str(old_st.state).lower() in ("unavailable", "unknown", "none")
+            )
+            if self.allow_manual_override and not group_is_initial:
+                return
+            cap = self.max_brightness_pct
+            for leaf_id in self._expand_entities([entity_id]):
+                if leaf_id == entity_id or self.is_entity_excluded(leaf_id):
+                    continue
+                leaf_st = self.hass.states.get(leaf_id)
+                if not leaf_st or leaf_st.state != "on" or _is_light_group_state(leaf_st):
+                    continue
+                leaf_pct = _state_brightness_pct(leaf_st)
+                if leaf_pct is None or leaf_pct <= (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
+                    continue
+                prev_cancel = self._clamp_timers.pop(leaf_id, None)
+                if prev_cancel:
+                    try:
+                        prev_cancel()
+                    except Exception:
+                        pass
+
+                @callback
+                def _leaf_clamp_fired(
+                    _now: Any,
+                    target_id: str = leaf_id,
+                    force_reconnect: bool = group_is_initial,
+                ) -> None:
+                    self._clamp_timers.pop(target_id, None)
+                    self.hass.async_create_task(
+                        self._async_clamp_light(target_id, immediate=force_reconnect)
+                    )
+
+                self._clamp_timers[leaf_id] = async_call_later(
+                    self.hass, OUTAGE_CLAMP_DEBOUNCE_SEC, _leaf_clamp_fired
+                )
+            return
+
         is_reconnect = bool(
             old_st is not None and str(old_st.state).lower() in ("unavailable", "unknown")
         )
@@ -633,6 +711,20 @@ class GridOutageCoordinator:
             return
 
         st = self.hass.states.get(entity_id)
+        if _is_light_group_state(st):
+            _LOGGER.debug(
+                "GridOutage: Refusing to call light.turn_on on group '%s'; expanding to ON leaves.",
+                entity_id,
+            )
+            self._refresh_indoor_light_watchers()
+            for leaf_id in self._expand_entities([entity_id]):
+                if leaf_id == entity_id or self.is_entity_excluded(leaf_id):
+                    continue
+                leaf_st = self.hass.states.get(leaf_id)
+                if leaf_st and leaf_st.state == "on" and not _is_light_group_state(leaf_st):
+                    await self._async_clamp_light(leaf_id, immediate=immediate)
+            return
+
         live_pct = _state_brightness_pct(st)
         cap = self.max_brightness_pct
         if live_pct is None or live_pct <= (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
@@ -726,3 +818,9 @@ class GridOutageCoordinator:
             except Exception:
                 pass
             self._light_watch_unsub = None
+        if self._started_unsub:
+            try:
+                self._started_unsub()
+            except Exception:
+                pass
+            self._started_unsub = None
