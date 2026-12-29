@@ -26,6 +26,14 @@ from .const import (
     ATTR_OVERRIDE_ROOM_ID,
     ATTR_RESET_ROOM_ID,
     ATTR_RESET_TYPE,
+    CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_ENABLED,
+    CONF_OUTAGE_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_EXTRA_LIGHTS,
+    CONF_OUTAGE_GRID_ENTITY,
+    CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_OUTSIDE_LIGHTS,
+    CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_SIMULATION_ARRIVAL_GRACE_MIN,
     CONF_SIMULATION_ENABLED,
     CONF_SIMULATION_JITTER_MIN,
@@ -33,6 +41,14 @@ from .const import (
     CONF_SIMULATION_LOOKBACK_DAYS,
     CONF_SIMULATION_MAX_BRIGHTNESS_PCT,
     CONF_SIMULATION_MODE,
+    DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    DEFAULT_OUTAGE_ENABLED,
+    DEFAULT_OUTAGE_EXCLUDED_LIGHTS,
+    DEFAULT_OUTAGE_EXTRA_LIGHTS,
+    DEFAULT_OUTAGE_GRID_ENTITY,
+    DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT,
+    DEFAULT_OUTAGE_OUTSIDE_LIGHTS,
+    DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     DEFAULT_SIMULATION_ARRIVAL_GRACE_MIN,
     DEFAULT_SIMULATION_ENABLED,
     DEFAULT_SIMULATION_JITTER_MIN,
@@ -51,6 +67,12 @@ from .const import (
     HOLIDAY_LIGHTING_MASTER_SWITCH_ENTITY_ID,
     HOLIDAY_LIGHTING_MASTER_SWITCH_UNIQUE_ID,
     LEGACY_DOMAIN,
+    OUTAGE_ACTIVE_BINARY_SENSOR_ENTITY_ID,
+    OUTAGE_ACTIVE_BINARY_SENSOR_UNIQUE_ID,
+    OUTAGE_MAX_BRIGHTNESS_NUMBER_ENTITY_ID,
+    OUTAGE_MAX_BRIGHTNESS_NUMBER_UNIQUE_ID,
+    OUTAGE_SAVER_SWITCH_ENTITY_ID,
+    OUTAGE_SAVER_SWITCH_UNIQUE_ID,
     PLATFORMS,
     PRESENCE_SIMULATION_MASTER_SWITCH_ENTITY_ID,
     PRESENCE_SIMULATION_MASTER_SWITCH_UNIQUE_ID,
@@ -69,6 +91,7 @@ from .const import (
     SUMMARY_SENSOR_UNIQUE_ID,
 )
 from .engine import PassableLightingEngine, RoomController
+from .grid_outage import GridOutageCoordinator
 from .holiday_lighting import HolidayLightingCoordinator, HolidayStore
 from .presence_simulation import PresenceSimulationCoordinator
 from .storage import LearningDataStore
@@ -116,6 +139,30 @@ CLEAR_NOTIFICATION_SERVICE_SCHEMA = vol.Schema(
         vol.Optional(ATTR_NOTIFICATION_ROOM_ID): vol.Any(cv.string, None),
     }
 )
+
+
+def _build_outage_defaults(hass: HomeAssistant) -> Dict[str, Any]:
+    """Build default Grid Outage Saver configuration, auto-seeding existing house groups."""
+    extra_lights = (
+        ["light.interior_lights"]
+        if hass.states.get("light.interior_lights") is not None
+        else list(DEFAULT_OUTAGE_EXTRA_LIGHTS)
+    )
+    outside_lights = (
+        ["light.outside_lights"]
+        if hass.states.get("light.outside_lights") is not None
+        else list(DEFAULT_OUTAGE_OUTSIDE_LIGHTS)
+    )
+    return {
+        CONF_OUTAGE_ENABLED: DEFAULT_OUTAGE_ENABLED,
+        CONF_OUTAGE_GRID_ENTITY: DEFAULT_OUTAGE_GRID_ENTITY,
+        CONF_OUTAGE_MAX_BRIGHTNESS_PCT: DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT,
+        CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE: DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+        CONF_OUTAGE_EXTRA_LIGHTS: extra_lights,
+        CONF_OUTAGE_EXCLUDED_LIGHTS: list(DEFAULT_OUTAGE_EXCLUDED_LIGHTS),
+        CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS: DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
+        CONF_OUTAGE_OUTSIDE_LIGHTS: outside_lights,
+    }
 
 
 def _get_integration_version() -> str:
@@ -239,11 +286,15 @@ async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
     holiday_coordinator = HolidayLightingCoordinator(hass, engine, holiday_store)
     engine.holiday_lighting = holiday_coordinator
 
+    outage_coordinator = GridOutageCoordinator(hass, engine)
+    engine.grid_outage = outage_coordinator
+
     @callback
     def _on_hass_stop(_event: Event) -> None:
         engine.stop()
         coordinator.stop()
         holiday_coordinator.stop()
+        outage_coordinator.stop()
 
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _on_hass_stop)
 
@@ -253,6 +304,7 @@ async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
         "engine": engine,
         "coordinator": coordinator,
         "holiday_coordinator": holiday_coordinator,
+        "outage_coordinator": outage_coordinator,
         "controllers": {},
         "skip_reload_entries": set(),
         "system_sensor_registered": False,
@@ -394,6 +446,7 @@ async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
             CONF_SIMULATION_JITTER_MIN: DEFAULT_SIMULATION_JITTER_MIN,
             CONF_SIMULATION_ARRIVAL_GRACE_MIN: DEFAULT_SIMULATION_ARRIVAL_GRACE_MIN,
             CONF_SIMULATION_MAX_BRIGHTNESS_PCT: DEFAULT_SIMULATION_MAX_BRIGHTNESS_PCT,
+            **_build_outage_defaults(hass),
         }
         for src in system_entries + [
             e for e in legacy_entries if e.data.get("entry_type") == "presence_simulation"
@@ -516,6 +569,21 @@ async def _async_migrate_system_registries(
             EXTERIOR_LIGHTING_SWITCH_UNIQUE_ID,
             EXTERIOR_LIGHTING_SWITCH_ENTITY_ID,
         ),
+        (
+            "switch",
+            OUTAGE_SAVER_SWITCH_UNIQUE_ID,
+            OUTAGE_SAVER_SWITCH_ENTITY_ID,
+        ),
+        (
+            "binary_sensor",
+            OUTAGE_ACTIVE_BINARY_SENSOR_UNIQUE_ID,
+            OUTAGE_ACTIVE_BINARY_SENSOR_ENTITY_ID,
+        ),
+        (
+            "number",
+            OUTAGE_MAX_BRIGHTNESS_NUMBER_UNIQUE_ID,
+            OUTAGE_MAX_BRIGHTNESS_NUMBER_ENTITY_ID,
+        ),
     ]
 
     migrated_device_ids = set()
@@ -594,6 +662,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 entry, title="Passable Smart Light Engine"
             )
 
+        outage_defaults = _build_outage_defaults(hass)
+        missing_outage = {k: v for k, v in outage_defaults.items() if k not in entry.data}
+        if missing_outage:
+            updated_data = {**entry.data, **missing_outage}
+            data.setdefault("skip_reload_entries", set()).add(entry.entry_id)
+            hass.config_entries.async_update_entry(entry, data=updated_data)
+
         coordinator = data.get("coordinator")
         if coordinator:
             coordinator.update_options(dict(entry.data))
@@ -604,8 +679,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if holiday_coord:
             await holiday_coord.async_start()
 
+        outage_coord: Optional[GridOutageCoordinator] = data.get("outage_coordinator")
+        if outage_coord:
+            await outage_coord.async_start(dict(entry.data))
+
         await _async_migrate_system_registries(hass, entry.entry_id)
-        await hass.config_entries.async_forward_entry_setups(entry, ["switch", "sensor"])
+        await hass.config_entries.async_forward_entry_setups(
+            entry, ["switch", "sensor", "binary_sensor", "number"]
+        )
         entry.async_on_unload(entry.add_update_listener(async_update_options_listener))
         _LOGGER.info(
             "PassableSmartLighting: Set up unified Passable Smart Light Engine system entry successfully."
@@ -718,11 +799,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         holiday_coord = data.get("holiday_coordinator")
         if holiday_coord:
             holiday_coord.stop()
+        outage_coord = data.get("outage_coordinator")
+        if outage_coord:
+            outage_coord.stop()
         data["system_simulation_sensor_registered"] = False
         data["system_sensor_registered"] = False
         data["system_switch_registered"] = False
         data["system_sensor_entry_id"] = None
-        return await hass.config_entries.async_unload_platforms(entry, ["switch", "sensor"])
+        return await hass.config_entries.async_unload_platforms(
+            entry, ["switch", "sensor", "binary_sensor", "number"]
+        )
 
     if entry.data.get("entry_type") == "presence_simulation":
         coordinator = data.get("coordinator")

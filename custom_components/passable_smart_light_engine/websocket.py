@@ -84,6 +84,14 @@ from .const import (
     CONF_NOTIFICATION_PRESENCE_GATED,
     CONF_NOTIFICATION_SUPPRESSION_ENTITIES,
     CONF_NOTIFICATION_TRIGGER_ENTITY,
+    CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_ENABLED,
+    CONF_OUTAGE_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_EXTRA_LIGHTS,
+    CONF_OUTAGE_GRID_ENTITY,
+    CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_OUTSIDE_LIGHTS,
+    CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_OVERRIDE_TIMEOUT_MIN,
     CONF_POWER_GRID_ENTITY,
     CONF_PRESENCE_ENTITIES,
@@ -743,6 +751,14 @@ def build_engine_snapshot(hass: HomeAssistant) -> Dict[str, Any]:
         except Exception as err:
             _LOGGER.debug("PassableSmartLighting: Could not serialize simulation state: %s", err)
 
+    outage_payload: Dict[str, Any] = {}
+    outage_coord = engine.grid_outage
+    if outage_coord:
+        try:
+            outage_payload = outage_coord.get_snapshot()
+        except Exception as err:
+            _LOGGER.debug("PassableSmartLighting: Could not serialize grid outage state: %s", err)
+
     try:
         summary_payload = compute_engine_summary(hass, engine)
     except Exception as err:
@@ -755,6 +771,7 @@ def build_engine_snapshot(hass: HomeAssistant) -> Dict[str, Any]:
         "rooms": rooms_payload,
         "holiday_exterior": holiday_payload,
         "presence_simulation": sim_payload,
+        "grid_outage": outage_payload,
         "ha_hierarchy": _build_ha_hierarchy(hass),
     }
 
@@ -783,6 +800,7 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_delete_holiday)
     websocket_api.async_register_command(hass, ws_update_holiday_options)
     websocket_api.async_register_command(hass, ws_apply_wled_theme)
+    websocket_api.async_register_command(hass, ws_update_outage_settings)
     domain_data["websocket_registered"] = True
 
 
@@ -1960,6 +1978,93 @@ async def ws_apply_wled_theme(
 
     result = await holiday_coord.async_apply_wled_theme(entity_id, cfg)
     connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/update_outage_settings",
+        vol.Required("options"): dict,
+    }
+)
+@websocket_api.async_response
+async def ws_update_outage_settings(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: Dict[str, Any],
+) -> None:
+    """Validate, persist, and apply Grid Outage Energy Conservation settings."""
+    data = hass.data.get(DOMAIN, {})
+    outage_coord = data.get("outage_coordinator")
+    if not outage_coord:
+        connection.send_error(
+            msg["id"], "not_found", "Grid Outage Coordinator is not loaded."
+        )
+        return
+
+    raw = msg.get("options") or {}
+    updates: Dict[str, Any] = {}
+
+    def _clean_list(val: Any) -> List[str]:
+        if isinstance(val, str):
+            return [val.strip()] if val.strip() else []
+        if isinstance(val, (list, tuple, set)):
+            seen = set()
+            out: List[str] = []
+            for item in val:
+                if item:
+                    cleaned = str(item).strip()
+                    if cleaned and cleaned not in seen:
+                        seen.add(cleaned)
+                        out.append(cleaned)
+            return out
+        return []
+
+    for b_key in (
+        CONF_OUTAGE_ENABLED,
+        CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+        CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
+    ):
+        if b_key in raw:
+            updates[b_key] = bool(raw[b_key])
+
+    if CONF_OUTAGE_GRID_ENTITY in raw:
+        updates[CONF_OUTAGE_GRID_ENTITY] = str(raw[CONF_OUTAGE_GRID_ENTITY] or "").strip()
+
+    if CONF_OUTAGE_MAX_BRIGHTNESS_PCT in raw:
+        try:
+            updates[CONF_OUTAGE_MAX_BRIGHTNESS_PCT] = max(
+                5, min(100, int(round(float(raw[CONF_OUTAGE_MAX_BRIGHTNESS_PCT]))))
+            )
+        except (TypeError, ValueError):
+            connection.send_error(
+                msg["id"],
+                "invalid_format",
+                "outage_max_brightness_pct must be a number between 5 and 100.",
+            )
+            return
+
+    for l_key in (
+        CONF_OUTAGE_EXTRA_LIGHTS,
+        CONF_OUTAGE_EXCLUDED_LIGHTS,
+        CONF_OUTAGE_OUTSIDE_LIGHTS,
+    ):
+        if l_key in raw:
+            updates[l_key] = _clean_list(raw[l_key])
+
+    # Persist into the unified system ConfigEntry so settings survive restarts
+    system_entries = [
+        e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "system"
+    ]
+    if system_entries:
+        sys_entry = system_entries[0]
+        new_data = {**sys_entry.data, **updates}
+        data.setdefault("skip_reload_entries", set()).add(sys_entry.entry_id)
+        hass.config_entries.async_update_entry(sys_entry, data=new_data)
+
+    await outage_coord.async_update_options(updates)
+    connection.send_result(
+        msg["id"], {"success": True, "grid_outage": outage_coord.get_snapshot()}
+    )
 
 
 # ==========================================

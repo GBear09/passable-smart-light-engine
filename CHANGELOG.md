@@ -2,6 +2,17 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.23.0] - 2026-12-28
+
+### Added
+- **Grid Outage Energy Conservation ("Grid Outage Saver")**:
+  - Added `GridOutageCoordinator` (`grid_outage.py`) monitoring a configurable power grid status entity (default `binary_sensor.power_grid_status`) while safely ignoring `unknown`/`unavailable` startup states.
+  - Caps all powered indoor lights (Smart Light Engine rooms + configurable additional indoor lights/groups such as `light.interior_lights`, minus configurable exclusions) to a configurable max brightness (default `50%`) during a grid outage without halting room automation.
+  - Supports a hybrid override setting (`outage_allow_manual_override`, default `false`): strict mode actively clamps manual raises above the cap back down; permissive mode dims lights at outage start and caps automated commands while allowing manual raises above the cap.
+  - Optionally turns off Exterior Dusk-to-Dawn lights, Holiday lights, outdoor decoration plugs, and configurable additional outside lights/groups (such as `light.outside_lights`) during an outage, suppressing scheduled turn-ons and automatically resuming when grid power returns.
+  - Added `switch.grid_outage_energy_saver`, `binary_sensor.grid_outage_energy_saver_active`, `number.grid_outage_max_brightness` (slider `5–100%`, step `5%` for native tiered SoC automations), `passable_smart_light_engine/update_outage_settings` WebSocket command, Config Flow options (`grid_outage_options`), and live card chip + **Grid Outage Saver** status bar & settings subview in the `Engine` tab of `passable-lighting-card.js`.
+  - Pauses preference/yield curve learning during active grid outages and suppresses false manual override lockouts during the 10-second post-restoration settle window.
+
 ## [2.22.1] - 2026-12-21
 
 ### Fixed

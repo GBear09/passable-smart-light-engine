@@ -1583,6 +1583,11 @@ class HolidayLightingCoordinator:
         self, lights: Optional[List[str]] = None, context: Optional[Context] = None
     ) -> None:
         """Actuate participating exterior lights with global baseline warm white and optional per-light overrides."""
+        if self.engine and getattr(self.engine, "is_outage_outside_shutoff_active", False):
+            _LOGGER.debug(
+                "PassableSmartLighting: Grid outage outside shutoff active; skipping exterior baseline turn-on."
+            )
+            return
         raw_lights = list(lights or self.resolve_exterior_lights())
         if not raw_lights:
             return
@@ -1690,12 +1695,98 @@ class HolidayLightingCoordinator:
         self._refresh_wled_watchers()
         self._update_entities()
 
+    async def async_handle_grid_outage(self, is_outage: bool) -> None:
+        """Shut off exterior/holiday lights & decorations on outage; resume schedule on restoration."""
+        if is_outage:
+            _LOGGER.info(
+                "PassableSmartLighting: Grid outage active — turning off exterior/holiday lights and decorations."
+            )
+            self._clear_wled_auto_heal_state()
+            ctx = Context()
+            self.engine.register_engine_context(ctx.id, ttl_sec=30.0)
+
+            outage_coord = getattr(self.engine, "grid_outage", None)
+            excluded: Set[str] = (
+                outage_coord.resolve_excluded_leaf_lights() if outage_coord else set()
+            )
+
+            candidate_lights: Set[str] = set(self._active_lights)
+            candidate_lights.update(self.resolve_exterior_lights())
+            curr_holiday = self.active_holiday
+            if curr_holiday:
+                candidate_lights.update(self.resolve_participating_lights(curr_holiday))
+
+            for raw_lid in sorted(candidate_lights):
+                for leaf_id in get_light_members(self.hass, raw_lid):
+                    if leaf_id in excluded:
+                        continue
+                    st = self.hass.states.get(leaf_id)
+                    if (st and st.state == "on") or raw_lid in self._active_lights:
+                        try:
+                            await self.hass.services.async_call(
+                                "light",
+                                "turn_off",
+                                {ATTR_ENTITY_ID: leaf_id},
+                                context=ctx,
+                            )
+                        except Exception as err:
+                            _LOGGER.debug(
+                                "PassableSmartLighting: Error turning off exterior light '%s' during outage: %s",
+                                leaf_id,
+                                err,
+                            )
+
+            # Also turn off any active or currently-on participating holiday decorations
+            candidate_decos: Set[str] = set(self._active_decorations)
+            if curr_holiday:
+                candidate_decos.update(self.resolve_participating_decorations(curr_holiday))
+            for dec_id in sorted(candidate_decos):
+                st = self.hass.states.get(dec_id)
+                if (st and st.state == "on") or dec_id in self._active_decorations:
+                    try:
+                        await self.hass.services.async_call(
+                            "homeassistant",
+                            "turn_off",
+                            {ATTR_ENTITY_ID: dec_id},
+                            context=ctx,
+                        )
+                    except Exception as err:
+                        _LOGGER.debug(
+                            "PassableSmartLighting: Error turning off decoration '%s' during outage: %s",
+                            dec_id,
+                            err,
+                        )
+
+            self._active_lights.clear()
+            self._active_decorations.clear()
+            self._is_exterior_active = False
+            self._is_baseline_active = False
+            self._is_holiday_active = False
+            self._is_active = False
+            self._update_entities()
+        else:
+            _LOGGER.info(
+                "PassableSmartLighting: Grid power restored (or outside shutoff disabled) — resuming exterior/holiday schedule."
+            )
+            await self._async_evaluate_schedule_trigger()
+
     async def _async_evaluate_schedule_trigger(self) -> None:
         """Evaluate exterior dusk-to-dawn lighting and holiday decorations independently."""
         self._schedule_next_solar_events()
 
         if self._preview_holiday is not None:
             _LOGGER.debug("PassableSmartLighting: Holiday preview currently active; skipping schedule evaluation.")
+            return
+
+        if self.engine and getattr(self.engine, "is_outage_outside_shutoff_active", False):
+            if (
+                self._is_exterior_active
+                or self._is_holiday_active
+                or self._is_baseline_active
+                or self._active_lights
+                or self._active_decorations
+            ):
+                await self.async_handle_grid_outage(True)
             return
 
         now = dt_util.now()
@@ -1769,6 +1860,15 @@ class HolidayLightingCoordinator:
 
     async def async_turn_on_holiday_lighting(self, preview_holiday: Optional[Dict[str, Any]] = None) -> None:
         """Actuate lights and decorations for the active or preview holiday with per-light override support."""
+        if (
+            preview_holiday is None
+            and self.engine
+            and getattr(self.engine, "is_outage_outside_shutoff_active", False)
+        ):
+            _LOGGER.debug(
+                "PassableSmartLighting: Grid outage outside shutoff active; skipping holiday lighting turn-on."
+            )
+            return
         holiday = preview_holiday or self.active_holiday
         if not holiday:
             _LOGGER.debug("PassableSmartLighting: No active holiday to turn on.")

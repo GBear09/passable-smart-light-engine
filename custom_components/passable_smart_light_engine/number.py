@@ -1,20 +1,45 @@
 """Number platform for Passable Adaptive Smart Lighting Controller."""
 
+from typing import Optional
+
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_ROOM_ID, CONF_ROOM_NAME, CONF_TARGET_LUX, DEFAULT_TARGET_LUX, DOMAIN
+from .const import (
+    CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
+    CONF_ROOM_ID,
+    CONF_ROOM_NAME,
+    CONF_TARGET_LUX,
+    DEFAULT_TARGET_LUX,
+    DOMAIN,
+    OUTAGE_MAX_BRIGHTNESS_NUMBER_ENTITY_ID,
+    OUTAGE_MAX_BRIGHTNESS_NUMBER_UNIQUE_ID,
+)
 from .engine import RoomController
+from .grid_outage import GridOutageCoordinator
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Set up number entities for a room config entry."""
+    """Set up number entities for the system entry or a room config entry."""
     data = hass.data[DOMAIN]
+    entry_type = entry.data.get("entry_type")
+
+    if entry_type == "system":
+        outage_coord: Optional[GridOutageCoordinator] = data.get("outage_coordinator")
+        if outage_coord:
+            async_add_entities(
+                [PassableGridOutageMaxBrightnessNumber(entry, outage_coord)]
+            )
+        return
+
+    if entry_type in ("presence_simulation", "holiday_lighting"):
+        return
+
     controllers = data["controllers"]
     controller: RoomController = controllers[entry.entry_id]
 
@@ -77,3 +102,59 @@ class PassableLightingTargetLuxNumber(NumberEntity):
         self.hass.config_entries.async_update_entry(self._entry, data=new_data)
         self.async_write_ha_state()
         await self._controller.async_evaluate("target_lux_adjusted")
+
+
+class PassableGridOutageMaxBrightnessNumber(NumberEntity):
+    """Interactive number entity controlling indoor max brightness cap during a grid outage."""
+
+    _attr_should_poll = False
+
+    def __init__(self, entry: ConfigEntry, coordinator: GridOutageCoordinator) -> None:
+        """Initialize the Grid Outage Max Brightness number entity."""
+        self._entry = entry
+        self._coordinator = coordinator
+        self.entity_id = OUTAGE_MAX_BRIGHTNESS_NUMBER_ENTITY_ID
+        self._attr_unique_id = OUTAGE_MAX_BRIGHTNESS_NUMBER_UNIQUE_ID
+        self._attr_name = "Grid Outage Max Brightness"
+        self._attr_native_min_value = 5
+        self._attr_native_max_value = 100
+        self._attr_native_step = 5
+        self._attr_native_unit_of_measurement = "%"
+        self._attr_mode = NumberMode.SLIDER
+        self._attr_icon = "mdi:brightness-percent"
+
+    async def async_added_to_hass(self) -> None:
+        """Link this number entity to the outage coordinator for live updates."""
+        self._coordinator.register_number(self)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unlink this number entity from the outage coordinator."""
+        self._coordinator.register_number(None)
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return system hub device info."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, "system_hub")},
+            name="Passable Smart Light Engine",
+            manufacturer="Passable",
+            model="Smart Lighting Engine Hub",
+            sw_version="2.23.0",
+        )
+
+    @property
+    def native_value(self) -> float:
+        """Return current configured outage max brightness cap."""
+        return float(self._coordinator.max_brightness_pct)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Persist outage max brightness cap and immediately re-evaluate active outage clamping."""
+        clamped = max(5, min(100, int(round(value))))
+        new_data = {**self._entry.data, CONF_OUTAGE_MAX_BRIGHTNESS_PCT: clamped}
+        self.hass.data.setdefault(DOMAIN, {}).setdefault(
+            "skip_reload_entries", set()
+        ).add(self._entry.entry_id)
+        self.hass.config_entries.async_update_entry(self._entry, data=new_data)
+        await self._coordinator.async_update_options(
+            {CONF_OUTAGE_MAX_BRIGHTNESS_PCT: clamped}
+        )

@@ -148,6 +148,58 @@ DEFAULT_LATE_NIGHT_STOP_TIME = "06:00:00"
 
 DEFAULT_POWER_GRID_ENTITY = "binary_sensor.power_grid_status"
 
+# Grid Outage Energy Conservation configuration keys
+CONF_OUTAGE_ENABLED = "outage_enabled"
+CONF_OUTAGE_GRID_ENTITY = "outage_grid_entity"
+CONF_OUTAGE_MAX_BRIGHTNESS_PCT = "outage_max_brightness_pct"
+CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE = "outage_allow_manual_override"
+CONF_OUTAGE_EXTRA_LIGHTS = "outage_extra_lights"
+CONF_OUTAGE_EXCLUDED_LIGHTS = "outage_excluded_lights"
+CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS = "outage_turn_off_outside_lights"
+CONF_OUTAGE_OUTSIDE_LIGHTS = "outage_outside_lights"
+
+# Grid Outage Energy Conservation defaults & tuning
+DEFAULT_OUTAGE_ENABLED = True
+DEFAULT_OUTAGE_GRID_ENTITY = DEFAULT_POWER_GRID_ENTITY
+DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT = 50
+DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE = False
+DEFAULT_OUTAGE_EXTRA_LIGHTS: List[str] = []
+DEFAULT_OUTAGE_EXCLUDED_LIGHTS: List[str] = []
+DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS = True
+DEFAULT_OUTAGE_OUTSIDE_LIGHTS: List[str] = []
+
+OUTAGE_OFFLINE_STATES = (
+    "off",
+    "false",
+    "0",
+    "offline",
+    "outage",
+    "islanded",
+    "off_grid",
+    "off-grid",
+    "off_grid_unintentional",
+    "off_grid_intentional",
+    "down",
+    "disconnected",
+    "grid_down",
+    "dsm_grid_down",
+    "dsm_off_grid",
+    "panel_off_grid",
+    "panel_backup",
+    "backup",
+)
+OUTAGE_CLAMP_TOLERANCE_PCT = 2
+OUTAGE_CLAMP_DEBOUNCE_SEC = 0.75
+OUTAGE_RESTORE_SETTLE_SEC = 10.0
+
+# Grid Outage Energy Conservation system entity IDs & unique IDs
+OUTAGE_SAVER_SWITCH_ENTITY_ID = "switch.grid_outage_energy_saver"
+OUTAGE_SAVER_SWITCH_UNIQUE_ID = f"{DOMAIN}_grid_outage_saver_switch"
+OUTAGE_ACTIVE_BINARY_SENSOR_ENTITY_ID = "binary_sensor.grid_outage_energy_saver_active"
+OUTAGE_ACTIVE_BINARY_SENSOR_UNIQUE_ID = f"{DOMAIN}_grid_outage_saver_active"
+OUTAGE_MAX_BRIGHTNESS_NUMBER_ENTITY_ID = "number.grid_outage_max_brightness"
+OUTAGE_MAX_BRIGHTNESS_NUMBER_UNIQUE_ID = f"{DOMAIN}_grid_outage_max_brightness"
+
 MIN_VISIBLE_PCT = 5
 ECHO_GUARD_WINDOW_SEC = 30.0
 ECHO_GUARD_TOLERANCE_PCT = 8.0

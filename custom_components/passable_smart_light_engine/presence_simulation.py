@@ -734,6 +734,14 @@ class PresenceSimulationCoordinator:
         self.engine.register_engine_context(ctx.id, ttl_sec=30.0)
 
         if event.state == "on":
+            if self.engine.is_outage_outside_shutoff_active and self.engine.grid_outage:
+                if event.entity_id in self.engine.grid_outage.resolve_outside_leaf_lights():
+                    _LOGGER.debug(
+                        "PresenceSimulation: Skipping outside light '%s' during grid outage shutoff.",
+                        event.entity_id,
+                    )
+                    return
+
             self._active_simulated_lights.add(event.entity_id)
 
             # Check if this entity has a room controller for circadian warmth
@@ -742,8 +750,9 @@ class PresenceSimulationCoordinator:
                 ATTR_ENTITY_ID: event.entity_id,
             }
 
-            # Set brightness
+            # Set brightness (respecting Grid Outage Saver cap when active)
             b_pct = max(10, min(100, event.brightness_pct or self.max_brightness_pct))
+            b_pct = max(1, min(self.engine.get_effective_max_brightness_pct(event.entity_id), b_pct))
             service_data["brightness_pct"] = b_pct
 
             # Apply circadian warm color temperature (e.g. 2700K) only if light supports color_temp

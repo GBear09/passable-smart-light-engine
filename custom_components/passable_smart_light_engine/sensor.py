@@ -533,6 +533,8 @@ class PassableLightingSummarySensor(SensorEntity):
     def native_value(self) -> str:
         """Return high-level engine operational state."""
         summary = compute_engine_summary(self.hass, self._engine)
+        if summary.get("grid_outage_active"):
+            return "grid_outage"
         if summary["presence_simulation_active"]:
             return "simulating"
         if summary["manual_overrides_count"] > 0:

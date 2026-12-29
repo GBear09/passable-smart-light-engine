@@ -71,6 +71,14 @@ from .const import (
     CONF_NOTIFICATION_PRESENCE_GATED,
     CONF_NOTIFICATION_SUPPRESSION_ENTITIES,
     CONF_NOTIFICATION_TRIGGER_ENTITY,
+    CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_ENABLED,
+    CONF_OUTAGE_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_EXTRA_LIGHTS,
+    CONF_OUTAGE_GRID_ENTITY,
+    CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_OUTSIDE_LIGHTS,
+    CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_OVERRIDE_TIMEOUT_MIN,
     CONF_POWER_GRID_ENTITY,
     CONF_PRESENCE_ENTITIES,
@@ -132,6 +140,14 @@ from .const import (
     DEFAULT_NOTIFICATION_COLOR,
     DEFAULT_NOTIFICATION_LIGHT_ENABLED,
     DEFAULT_NOTIFICATION_PRESENCE_GATED,
+    DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    DEFAULT_OUTAGE_ENABLED,
+    DEFAULT_OUTAGE_EXCLUDED_LIGHTS,
+    DEFAULT_OUTAGE_EXTRA_LIGHTS,
+    DEFAULT_OUTAGE_GRID_ENTITY,
+    DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT,
+    DEFAULT_OUTAGE_OUTSIDE_LIGHTS,
+    DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     DEFAULT_OVERRIDE_TIMEOUT_MIN,
     DEFAULT_POWER_GRID_ENTITY,
     DEFAULT_PRESENCE_TIMEOUT_MIN,
@@ -1671,8 +1687,99 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
         """Top-level menu for the unified Passable Smart Light Engine system entry."""
         return self.async_show_menu(
             step_id="system_menu",
-            menu_options=["holiday_menu", "presence_simulation_options"],
+            menu_options=[
+                "holiday_menu",
+                "presence_simulation_options",
+                "grid_outage_options",
+            ],
         )
+
+    async def async_step_grid_outage_options(
+        self, user_input: Optional[Dict[str, Any]] = None
+    ) -> config_entries.ConfigFlowResult:
+        """Configure Grid Outage Energy Conservation settings."""
+        d = self._entry.data
+        if user_input is not None:
+            new_data = {**self._entry.data, **user_input}
+            self.hass.data.setdefault(DOMAIN, {}).setdefault(
+                "skip_reload_entries", set()
+            ).add(self._entry.entry_id)
+            self.hass.config_entries.async_update_entry(self._entry, data=new_data)
+            outage_coord = self.hass.data.get(DOMAIN, {}).get("outage_coordinator")
+            if outage_coord:
+                await outage_coord.async_update_options(dict(user_input))
+            return self.async_create_entry(title="", data={})
+
+        default_grid = d.get(CONF_OUTAGE_GRID_ENTITY, DEFAULT_OUTAGE_GRID_ENTITY)
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_OUTAGE_ENABLED,
+                    default=d.get(CONF_OUTAGE_ENABLED, DEFAULT_OUTAGE_ENABLED),
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_OUTAGE_GRID_ENTITY,
+                    description={"suggested_value": default_grid},
+                ): OptionalEntitySelector(
+                    selector.EntitySelectorConfig(domain=["binary_sensor", "sensor"])
+                ),
+                vol.Required(
+                    CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
+                    default=d.get(
+                        CONF_OUTAGE_MAX_BRIGHTNESS_PCT, DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=5, max=100, step=5, mode=selector.NumberSelectorMode.SLIDER
+                    )
+                ),
+                vol.Required(
+                    CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+                    default=d.get(
+                        CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+                        DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_OUTAGE_EXTRA_LIGHTS,
+                    description={
+                        "suggested_value": d.get(
+                            CONF_OUTAGE_EXTRA_LIGHTS, DEFAULT_OUTAGE_EXTRA_LIGHTS
+                        )
+                    },
+                ): OptionalEntitySelector(
+                    selector.EntitySelectorConfig(domain="light", multiple=True)
+                ),
+                vol.Optional(
+                    CONF_OUTAGE_EXCLUDED_LIGHTS,
+                    description={
+                        "suggested_value": d.get(
+                            CONF_OUTAGE_EXCLUDED_LIGHTS, DEFAULT_OUTAGE_EXCLUDED_LIGHTS
+                        )
+                    },
+                ): OptionalEntitySelector(
+                    selector.EntitySelectorConfig(domain="light", multiple=True)
+                ),
+                vol.Required(
+                    CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
+                    default=d.get(
+                        CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
+                        DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_OUTAGE_OUTSIDE_LIGHTS,
+                    description={
+                        "suggested_value": d.get(
+                            CONF_OUTAGE_OUTSIDE_LIGHTS, DEFAULT_OUTAGE_OUTSIDE_LIGHTS
+                        )
+                    },
+                ): OptionalEntitySelector(
+                    selector.EntitySelectorConfig(domain="light", multiple=True)
+                ),
+            }
+        )
+        return self.async_show_form(step_id="grid_outage_options", data_schema=schema)
 
     async def async_step_presence_simulation_options(
         self, user_input: Optional[Dict[str, Any]] = None

@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.22.1";
+const CARD_VERSION = "2.23.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -44,6 +44,7 @@ const MODE_LABELS = {
   media: "Media",
   late_night: "Late Night",
   secondary_active: "Task Light",
+  grid_outage: "Grid Outage",
 };
 
 const RESET_TYPE_OPTIONS = [
@@ -608,6 +609,10 @@ class PassableLightingCard extends LitElement {
       _expandedBaselineOverride: { state: true },
       _savingExteriorSettings: { state: true },
       _exteriorSettingsError: { state: true },
+      _editingOutageSettings: { state: true },
+      _outageSettingsDraft: { state: true },
+      _savingOutageSettings: { state: true },
+      _outageSettingsError: { state: true },
     };
   }
 
@@ -668,6 +673,10 @@ class PassableLightingCard extends LitElement {
     this._expandedBaselineOverride = null;
     this._savingExteriorSettings = false;
     this._exteriorSettingsError = null;
+    this._editingOutageSettings = false;
+    this._outageSettingsDraft = null;
+    this._savingOutageSettings = false;
+    this._outageSettingsError = null;
     this._countdownInterval = null;
     this._closeModalTimer = null;
     this._toastTimer = null;
@@ -2285,6 +2294,10 @@ class PassableLightingCard extends LitElement {
       this._expandedBaselineOverride = null;
       this._savingExteriorSettings = false;
       this._exteriorSettingsError = null;
+      this._editingOutageSettings = false;
+      this._outageSettingsDraft = null;
+      this._savingOutageSettings = false;
+      this._outageSettingsError = null;
       this._detachOverlayScrollGuard();
       this._unlockBackgroundScroll();
       this._syncCountdownTimer();
@@ -2853,6 +2866,24 @@ class PassableLightingCard extends LitElement {
 
     const alertLayout = this._resolveAlertLayout();
     const summaryAlerts = [];
+    const gridOutage = this._getGridOutageState();
+    if (gridOutage.active) {
+      const cap = gridOutage.max_brightness_pct;
+      const outsideNote = gridOutage.turn_off_outside_lights ? ", outside lights off" : "";
+      summaryAlerts.push({
+        severity: 3,
+        cls: "warning",
+        icon: "mdi:transmission-tower-off",
+        label: `Grid Outage · Max ${cap}%`,
+        shortLabel: `Outage ${cap}%`,
+        title: `Grid outage active — indoor lights capped at ${cap}%${outsideNote}. Tap to configure.`,
+        onClick: (ev) => {
+          ev.stopPropagation();
+          this._openModal("engine");
+          this._openOutageSettings();
+        },
+      });
+    }
     if (metrics.overrideCount > 0) {
       summaryAlerts.push({
         severity: 2,
@@ -4675,7 +4706,307 @@ class PassableLightingCard extends LitElement {
     `;
   }
 
+  _getGridOutageState() {
+    const wsOutage = this._wsData?.grid_outage;
+    if (wsOutage && typeof wsOutage === "object" && Object.keys(wsOutage).length > 0) {
+      return {
+        enabled: wsOutage.enabled !== false,
+        active: Boolean(wsOutage.active),
+        grid_entity: wsOutage.grid_entity || "binary_sensor.power_grid_status",
+        grid_state: wsOutage.grid_state || "unknown",
+        max_brightness_pct: Number(wsOutage.max_brightness_pct ?? 50),
+        allow_manual_override: Boolean(wsOutage.allow_manual_override),
+        turn_off_outside_lights: wsOutage.turn_off_outside_lights !== false,
+        extra_lights: Array.isArray(wsOutage.extra_lights) ? wsOutage.extra_lights : [],
+        outside_lights: Array.isArray(wsOutage.outside_lights) ? wsOutage.outside_lights : [],
+        excluded_lights: Array.isArray(wsOutage.excluded_lights) ? wsOutage.excluded_lights : [],
+        monitored_indoor_count: Number(wsOutage.monitored_indoor_count ?? 0),
+        outside_targets_count: Number(wsOutage.outside_targets_count ?? 0),
+        clamped_lights_count: Number(wsOutage.clamped_lights_count ?? 0),
+        outside_suppressed: Boolean(wsOutage.outside_suppressed),
+      };
+    }
+    const summaryAttrs = this.hass?.states?.["sensor.passable_smart_light_engine_summary"]?.attributes || {};
+    const activeSt = this.hass?.states?.["binary_sensor.grid_outage_energy_saver_active"];
+    const switchSt = this.hass?.states?.["switch.grid_outage_energy_saver"];
+    const attrs = activeSt?.attributes || switchSt?.attributes || {};
+    const gridEntity =
+      attrs.grid_entity || summaryAttrs.grid_outage_grid_entity || "binary_sensor.power_grid_status";
+    return {
+      enabled:
+        attrs.enabled !== undefined
+          ? Boolean(attrs.enabled)
+          : switchSt
+            ? switchSt.state !== "off"
+            : summaryAttrs.grid_outage_enabled !== false,
+      active: Boolean(activeSt?.state === "on" || summaryAttrs.grid_outage_active),
+      grid_entity: gridEntity,
+      grid_state: attrs.grid_state || this.hass?.states?.[gridEntity]?.state || "unknown",
+      max_brightness_pct: Number(
+        attrs.max_brightness_pct ?? summaryAttrs.grid_outage_max_brightness_pct ?? 50
+      ),
+      allow_manual_override: Boolean(
+        attrs.allow_manual_override ?? summaryAttrs.grid_outage_allow_manual_override
+      ),
+      turn_off_outside_lights:
+        attrs.turn_off_outside_lights !== undefined
+          ? Boolean(attrs.turn_off_outside_lights)
+          : summaryAttrs.grid_outage_turn_off_outside_lights !== false,
+      extra_lights: Array.isArray(attrs.extra_lights) ? attrs.extra_lights : [],
+      outside_lights: Array.isArray(attrs.outside_lights) ? attrs.outside_lights : [],
+      excluded_lights: Array.isArray(attrs.excluded_lights) ? attrs.excluded_lights : [],
+      monitored_indoor_count: Number(attrs.monitored_indoor_count ?? 0),
+      outside_targets_count: Number(attrs.outside_targets_count ?? 0),
+      clamped_lights_count: Number(attrs.clamped_lights_count ?? 0),
+      outside_suppressed: Boolean(
+        attrs.outside_suppressed ?? summaryAttrs.grid_outage_outside_suppressed
+      ),
+    };
+  }
+
+  _openOutageSettings(ev = null) {
+    if (ev) ev.stopPropagation();
+    this._fireHaptic("light");
+    const outage = this._getGridOutageState();
+    this._outageSettingsDraft = {
+      outage_enabled: Boolean(outage.enabled),
+      outage_grid_entity: outage.grid_entity || "binary_sensor.power_grid_status",
+      outage_max_brightness_pct: Number(outage.max_brightness_pct ?? 50),
+      outage_allow_manual_override: Boolean(outage.allow_manual_override),
+      outage_extra_lights: Array.isArray(outage.extra_lights) ? [...outage.extra_lights] : [],
+      outage_excluded_lights: Array.isArray(outage.excluded_lights) ? [...outage.excluded_lights] : [],
+      outage_turn_off_outside_lights: outage.turn_off_outside_lights !== false,
+      outage_outside_lights: Array.isArray(outage.outside_lights) ? [...outage.outside_lights] : [],
+    };
+    this._editingOutageSettings = true;
+    this._outageSettingsError = null;
+    this._openEntityPickerKey = null;
+    this._holidayPickerSearch = "";
+  }
+
+  _closeOutageSettings() {
+    this._editingOutageSettings = false;
+    this._outageSettingsDraft = null;
+    this._outageSettingsError = null;
+    this._openEntityPickerKey = null;
+    this._holidayPickerSearch = "";
+  }
+
+  _setOutageDraftField(key, value) {
+    this._outageSettingsDraft = {
+      ...(this._outageSettingsDraft || {}),
+      [key]: value,
+    };
+  }
+
+  async _toggleOutageEnabledQuick(ev = null) {
+    if (ev) ev.stopPropagation();
+    if (!this.hass) return;
+    this._fireHaptic("light");
+    const outage = this._getGridOutageState();
+    try {
+      await this.hass.callWS({
+        type: `${ENGINE_DOMAIN}/update_outage_settings`,
+        options: { outage_enabled: !outage.enabled },
+      });
+      this._showToast(!outage.enabled ? "Grid Outage Saver enabled" : "Grid Outage Saver disabled");
+      if (!this._wsUnsub) {
+        await this._fetchFallbackData();
+      }
+    } catch (err) {
+      this._showToast(err?.message || "Failed to update Grid Outage Saver");
+    }
+  }
+
+  async _saveOutageSettings() {
+    if (!this.hass || !this._outageSettingsDraft || this._savingOutageSettings) return;
+    this._savingOutageSettings = true;
+    this._outageSettingsError = null;
+    try {
+      await this.hass.callWS({
+        type: `${ENGINE_DOMAIN}/update_outage_settings`,
+        options: this._outageSettingsDraft,
+      });
+      this._fireHaptic("success");
+      this._showToast("Grid Outage Saver settings saved");
+      this._closeOutageSettings();
+      if (!this._wsUnsub) {
+        await this._fetchFallbackData();
+      }
+    } catch (err) {
+      this._outageSettingsError = err?.message || "Failed to save Grid Outage Saver settings.";
+    } finally {
+      this._savingOutageSettings = false;
+    }
+  }
+
+  _renderOutageSettingsView() {
+    const d = this._outageSettingsDraft || {};
+    const outage = this._getGridOutageState();
+    const gridStatusLabel = outage.active
+      ? `Outage Active (${outage.grid_state})`
+      : outage.grid_state === "unknown" || outage.grid_state === "unconfigured"
+        ? `Status: ${outage.grid_state}`
+        : `Grid Online (${outage.grid_state})`;
+
+    return html`
+      <div class="room-config-topbar">
+        <button type="button" class="secondary-action-btn" @click=${() => this._closeOutageSettings()}>
+          <ha-icon icon="mdi:arrow-left" style="--mdc-icon-size:15px;"></ha-icon>
+          <span>Back</span>
+        </button>
+        <div class="room-config-title-wrap">
+          <span class="room-config-title">Grid Outage Saver</span>
+          <span class="room-config-sub">${gridStatusLabel} · ${outage.monitored_indoor_count} indoor · ${outage.outside_targets_count} outside</span>
+        </div>
+        <button
+          type="button"
+          class="primary-action-btn"
+          ?disabled=${this._savingOutageSettings}
+          @click=${() => this._saveOutageSettings()}
+        >
+          ${this._savingOutageSettings ? "Saving..." : "Save"}
+        </button>
+      </div>
+
+      ${this._outageSettingsError
+        ? html`<div class="room-cfg-error">${this._outageSettingsError}</div>`
+        : ""}
+
+      <div class="modal-scroll-area thin-scroll room-cfg-scroll">
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">⚡ Outage Detection</div>
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">Enable Grid Outage Saver</span>
+              <span class="room-cfg-help">Automatically conserve battery power when grid power goes offline.</span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.outage_enabled ? "on" : ""}"
+              role="switch"
+              aria-checked="${Boolean(d.outage_enabled)}"
+              @click=${() => {
+                this._fireHaptic("light");
+                this._setOutageDraftField("outage_enabled", !d.outage_enabled);
+              }}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+          ${this._renderHolidayEntityPicker({
+            pickerKey: "outage_grid_entity",
+            label: "Power Grid Status Entity",
+            helpText: "Binary sensor or sensor that reports off/offline/islanded during a grid outage.",
+            value: d.outage_grid_entity || "",
+            onChange: (val) => this._setOutageDraftField("outage_grid_entity", val),
+            domains: ["binary_sensor", "sensor"],
+            multiple: false,
+            placeholder: "Select power grid status sensor...",
+          })}
+        </div>
+
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">💡 Battery Brightness Conservation</div>
+          <span class="room-cfg-help">
+            Keeps room automation running during an outage while capping brightness to preserve battery power.
+          </span>
+          <div class="room-cfg-field">
+            <div class="room-cfg-slider-head">
+              <span class="room-cfg-label">Max Brightness Cap</span>
+              <span class="room-cfg-val">${d.outage_max_brightness_pct ?? 50}%</span>
+            </div>
+            <input
+              type="range"
+              class="room-cfg-range"
+              min="5"
+              max="100"
+              step="5"
+              .value=${String(d.outage_max_brightness_pct ?? 50)}
+              @input=${(ev) => this._setOutageDraftField("outage_max_brightness_pct", Number(ev.target.value))}
+            />
+          </div>
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">Allow Manual Overrides Above Cap</span>
+              <span class="room-cfg-help">When ON, lights still dim at outage start and automations stay capped, but manual raises above ${d.outage_max_brightness_pct ?? 50}% are allowed.</span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.outage_allow_manual_override ? "on" : ""}"
+              role="switch"
+              aria-checked="${Boolean(d.outage_allow_manual_override)}"
+              @click=${() => {
+                this._fireHaptic("light");
+                this._setOutageDraftField("outage_allow_manual_override", !d.outage_allow_manual_override);
+              }}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+          ${this._renderHolidayEntityPicker({
+            pickerKey: "outage_extra_lights",
+            label: "Additional Indoor Lights / Groups",
+            helpText: "Extra indoor lights or groups (e.g. Interior Lights) capped alongside Smart Light Engine rooms.",
+            value: d.outage_extra_lights || [],
+            onChange: (val) => this._setOutageDraftField("outage_extra_lights", val),
+            domains: ["light"],
+            multiple: true,
+            placeholder: "Select indoor lights or groups...",
+          })}
+          ${this._renderHolidayEntityPicker({
+            pickerKey: "outage_excluded_lights",
+            label: "Excluded Lights",
+            helpText: "Essential or safety lights that should never be dimmed or turned off during an outage.",
+            value: d.outage_excluded_lights || [],
+            onChange: (val) => this._setOutageDraftField("outage_excluded_lights", val),
+            domains: ["light"],
+            multiple: true,
+            placeholder: "Select lights to exempt...",
+          })}
+        </div>
+
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">🏡 Outside &amp; Holiday Shutoff</div>
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">Turn Off Outside Lights</span>
+              <span class="room-cfg-help">Turns off Exterior Dusk-to-Dawn, Holiday lights, decoration plugs, and additional outside lights during an outage, resuming when power returns.</span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.outage_turn_off_outside_lights ? "on" : ""}"
+              role="switch"
+              aria-checked="${Boolean(d.outage_turn_off_outside_lights)}"
+              @click=${() => {
+                this._fireHaptic("light");
+                this._setOutageDraftField("outage_turn_off_outside_lights", !d.outage_turn_off_outside_lights);
+              }}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+          ${d.outage_turn_off_outside_lights
+            ? this._renderHolidayEntityPicker({
+                pickerKey: "outage_outside_lights",
+                label: "Additional Outside Lights / Groups",
+                helpText: "Extra outdoor lights or groups (e.g. Outside Lights) shut off alongside Exterior & Holiday lighting.",
+                value: d.outage_outside_lights || [],
+                onChange: (val) => this._setOutageDraftField("outage_outside_lights", val),
+                domains: ["light"],
+                multiple: true,
+                placeholder: "Select outdoor lights or groups...",
+              })
+            : ""}
+        </div>
+      </div>
+    `;
+  }
+
   _renderModalEngineTab(metrics) {
+    if (this._editingOutageSettings && this._outageSettingsDraft) {
+      return this._renderOutageSettingsView();
+    }
     const rooms = this._wsData?.rooms || [];
     if (rooms.length === 0) {
       return html`
@@ -4690,6 +5021,16 @@ class PassableLightingCard extends LitElement {
     if (this._editingRoomId && this._editingRoomDraft) {
       return this._renderRoomConfigView();
     }
+
+    const outage = this._getGridOutageState();
+    const outageBadgeLabel = outage.active
+      ? `Active · Max ${outage.max_brightness_pct}%`
+      : outage.enabled
+        ? `Armed · Max ${outage.max_brightness_pct}%`
+        : "Off";
+    const outageSub = `${outage.allow_manual_override ? "Manual override allowed" : "Strict cap"} · ${
+      outage.turn_off_outside_lights ? "Outside lights off" : "Outside lights on"
+    }`;
 
     return html`
       <div class="modal-scroll-area thin-scroll">
@@ -4716,6 +5057,48 @@ class PassableLightingCard extends LitElement {
           <div class="light-kpi-card">
             <span class="kpi-label">LEARNED</span>
             <span class="kpi-val">${rooms.filter((r) => r.curve_points_count > 0).length} Rooms</span>
+          </div>
+        </div>
+
+        <div class="outage-status-card ${outage.active ? "active" : ""}">
+          <div class="outage-status-left">
+            <div class="outage-icon-wrap ${outage.active ? "active" : ""}">
+              <ha-icon
+                icon="${outage.active ? "mdi:transmission-tower-off" : "mdi:transmission-tower"}"
+                style="--mdc-icon-size:18px;"
+              ></ha-icon>
+            </div>
+            <div class="outage-status-text">
+              <div class="outage-status-title-row">
+                <span class="outage-status-title">${outage.active ? "Grid Outage Active" : "Grid Outage Saver"}</span>
+                <span class="zone-inline-chip ${outage.active ? "warning" : outage.enabled ? "info" : "neutral"}">
+                  ${outageBadgeLabel}
+                </span>
+              </div>
+              <span class="outage-status-sub">${outageSub}</span>
+            </div>
+          </div>
+          <div class="outage-status-actions">
+            <button
+              type="button"
+              class="cfg-switch-pill ${outage.enabled ? "on" : ""}"
+              role="switch"
+              aria-checked="${Boolean(outage.enabled)}"
+              title="${outage.enabled ? "Disable Grid Outage Saver" : "Enable Grid Outage Saver"}"
+              @click=${(ev) => this._toggleOutageEnabledQuick(ev)}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+            <button
+              type="button"
+              class="secondary-action-btn compact-cfg-btn"
+              title="Configure Grid Outage Saver"
+              aria-label="Configure Grid Outage Saver"
+              @click=${(ev) => this._openOutageSettings(ev)}
+            >
+              <ha-icon icon="mdi:cog-outline" style="--mdc-icon-size:14px;"></ha-icon>
+              <span>Configure</span>
+            </button>
           </div>
         </div>
 
@@ -8249,6 +8632,11 @@ class PassableLightingCard extends LitElement {
                   class="popup-tab ${this._modalTab === t.id ? "active-tab" : ""}"
                   @click=${() => {
                     this._fireHaptic("light");
+                    if (this._modalTab !== t.id) {
+                      this._editingOutageSettings = false;
+                      this._outageSettingsDraft = null;
+                      this._outageSettingsError = null;
+                    }
                     this._modalTab = t.id;
                   }}
                 >
@@ -12688,6 +13076,86 @@ class PassableLightingCard extends LitElement {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 7px;
+      }
+      .outage-status-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 12px;
+        border-radius: var(--m3-radius-md);
+        background: var(--md-sys-color-surface-container-low, var(--m3-surface));
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .outage-status-card.active {
+        background: color-mix(in srgb, var(--warning-color, #f59e0b) 14%, var(--md-sys-color-surface-container-low, var(--m3-surface)));
+        border-color: color-mix(in srgb, var(--warning-color, #f59e0b) 55%, transparent);
+      }
+      .outage-status-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        flex: 1 1 200px;
+      }
+      .outage-icon-wrap {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: color-mix(in srgb, var(--m3-primary) 12%, transparent);
+        color: var(--m3-primary);
+      }
+      .outage-icon-wrap.active {
+        background: color-mix(in srgb, var(--warning-color, #f59e0b) 24%, transparent);
+        color: var(--warning-color, #f59e0b);
+      }
+      .outage-status-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .outage-status-title-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .outage-status-title {
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: var(--primary-text-color);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .outage-status-sub {
+        font-size: 0.72rem;
+        color: var(--secondary-text-color);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .outage-status-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .compact-cfg-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 10px;
+        font-size: 0.74rem;
       }
       .light-kpi-card {
         display: flex;

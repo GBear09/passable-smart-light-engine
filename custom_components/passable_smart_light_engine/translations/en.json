@@ -440,7 +440,32 @@
         "description": "Choose a system subsystem to configure:",
         "menu_options": {
           "holiday_menu": "Holiday & Exterior Lighting",
-          "presence_simulation_options": "Presence Simulation"
+          "presence_simulation_options": "Presence Simulation",
+          "grid_outage_options": "Grid Outage Energy Saver"
+        }
+      },
+      "grid_outage_options": {
+        "title": "Grid Outage Energy Saver",
+        "description": "Conserve battery power during a grid outage by capping indoor brightness and turning off outside lights.",
+        "data": {
+          "outage_enabled": "Enable Grid Outage Energy Saver",
+          "outage_grid_entity": "Power Grid Status Entity",
+          "outage_max_brightness_pct": "Max Indoor Brightness %",
+          "outage_allow_manual_override": "Allow Manual Overrides Above Cap",
+          "outage_extra_lights": "Additional Indoor Lights / Groups",
+          "outage_excluded_lights": "Excluded Lights (Exempt from Cap & Shutoff)",
+          "outage_turn_off_outside_lights": "Turn Off Outside & Holiday Lights",
+          "outage_outside_lights": "Additional Outside Lights / Groups"
+        },
+        "data_description": {
+          "outage_enabled": "Automatically enforce brightness caps and outside light shutoff when the power grid goes offline.",
+          "outage_grid_entity": "Binary sensor or sensor reporting grid power status (e.g. binary_sensor.power_grid_status).",
+          "outage_max_brightness_pct": "Maximum allowed brightness percentage for powered indoor lights during an outage.",
+          "outage_allow_manual_override": "When enabled, automated commands stay capped and lights dim at outage start, but manual raises above the cap are allowed.",
+          "outage_extra_lights": "Extra indoor lights or groups (e.g. light.interior_lights) capped in addition to Smart Light Engine rooms.",
+          "outage_excluded_lights": "Safety or essential lights that should never be dimmed or turned off during an outage.",
+          "outage_turn_off_outside_lights": "Turn off Exterior Dusk-to-Dawn, Holiday lights, decoration plugs, and additional outside lights during an outage, resuming when power returns.",
+          "outage_outside_lights": "Extra outdoor lights or groups (e.g. light.outside_lights) turned off during an outage."
         }
       },
       "presence_simulation_options": {
@@ -734,6 +759,14 @@
       },
       "exterior_lighting": {
         "name": "Exterior Dusk-to-Dawn Lighting"
+      },
+      "grid_outage_saver": {
+        "name": "Grid Outage Energy Saver"
+      }
+    },
+    "binary_sensor": {
+      "grid_outage_saver_active": {
+        "name": "Grid Outage Energy Saver Active"
       }
     },
     "sensor": {

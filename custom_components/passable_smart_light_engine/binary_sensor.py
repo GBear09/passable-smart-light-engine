@@ -12,15 +12,32 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import CONF_PRESENCE_ENTITIES, CONF_ROOM_ID, CONF_ROOM_NAME, DOMAIN
+from .const import (
+    CONF_PRESENCE_ENTITIES,
+    CONF_ROOM_ID,
+    CONF_ROOM_NAME,
+    DOMAIN,
+    OUTAGE_ACTIVE_BINARY_SENSOR_ENTITY_ID,
+    OUTAGE_ACTIVE_BINARY_SENSOR_UNIQUE_ID,
+)
 from .engine import PassableLightingEngine, RoomController
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Set up binary sensors for a room config entry."""
+    """Set up binary sensors for a room or unified system config entry."""
     data = hass.data[DOMAIN]
+    if entry.data.get("entry_type") == "system":
+        outage_coord = data.get("outage_coordinator")
+        if outage_coord:
+            sensor = PassableGridOutageActiveBinarySensor(outage_coord)
+            outage_coord.register_binary_sensor(sensor)
+            async_add_entities([sensor])
+        return
+    if entry.data.get("entry_type") in ("presence_simulation", "holiday_lighting"):
+        return
+
     engine: PassableLightingEngine = data["engine"]
     controllers = data["controllers"]
     controller: RoomController = controllers[entry.entry_id]
@@ -120,3 +137,46 @@ class PassableLightingOverrideBinarySensor(PassableLightingBaseBinarySensor, Res
             "expires_at": self._engine.get_override_expires_at_iso(self._room_id),
             "timeout_minutes": int(self._controller.entry_data.get("override_timeout_min", 60)),
         }
+
+
+class PassableGridOutageActiveBinarySensor(BinarySensorEntity):
+    """Binary sensor reporting when Grid Outage Energy Saver is actively enforcing."""
+
+    _attr_should_poll = False
+
+    def __init__(self, coordinator: Any) -> None:
+        """Initialize the active outage binary sensor."""
+        self._coordinator = coordinator
+        self.entity_id = OUTAGE_ACTIVE_BINARY_SENSOR_ENTITY_ID
+        self._attr_unique_id = OUTAGE_ACTIVE_BINARY_SENSOR_UNIQUE_ID
+        self._attr_name = "Grid Outage Energy Saver Active"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return system hub device info."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, "system_hub")},
+            name="Passable Smart Light Engine",
+            manufacturer="Passable",
+            model="Smart Lighting Engine Hub",
+            sw_version="2.23.0",
+        )
+
+    @property
+    def icon(self) -> str:
+        """Return icon reflecting live grid outage status."""
+        return (
+            "mdi:transmission-tower-off"
+            if self._coordinator.is_active
+            else "mdi:transmission-tower"
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Return True when Grid Outage Saver is actively conserving energy."""
+        return bool(self._coordinator.is_active)
+
+    @property
+    def extra_state_attributes(self) -> Dict[str, Any]:
+        """Expose outage saver diagnostics and configuration snapshot."""
+        return self._coordinator.get_snapshot()

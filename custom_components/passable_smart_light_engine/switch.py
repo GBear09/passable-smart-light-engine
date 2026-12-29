@@ -13,6 +13,7 @@ from .const import (
     CONF_CIRCADIAN_ENABLED,
     CONF_CREATE_FREEZE_SWITCH,
     CONF_CREATE_OVERRIDE_SWITCH,
+    CONF_OUTAGE_ENABLED,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
     CONF_SIMULATION_ENABLED,
@@ -23,6 +24,8 @@ from .const import (
     HOLIDAY_DECORATIONS_SWITCH_UNIQUE_ID,
     HOLIDAY_LIGHTING_MASTER_SWITCH_ENTITY_ID,
     HOLIDAY_LIGHTING_MASTER_SWITCH_UNIQUE_ID,
+    OUTAGE_SAVER_SWITCH_ENTITY_ID,
+    OUTAGE_SAVER_SWITCH_UNIQUE_ID,
     PRESENCE_SIMULATION_MASTER_SWITCH_ENTITY_ID,
     PRESENCE_SIMULATION_MASTER_SWITCH_UNIQUE_ID,
     PRESENCE_SIMULATION_SWITCH_ENTITY_ID,
@@ -54,6 +57,11 @@ async def async_setup_entry(
                 exterior_switch=exterior_sw,
             )
             system_switches.extend([master_sw, decor_sw, exterior_sw])
+        outage_coord = data.get("outage_coordinator")
+        if outage_coord:
+            outage_sw = PassableGridOutageSaverSwitch(hass, entry, outage_coord)
+            outage_coord.register_switch(outage_sw)
+            system_switches.append(outage_sw)
         async_add_entities(system_switches)
         return
 
@@ -579,5 +587,60 @@ class PassableExteriorLightingSwitch(SwitchEntity):
             "holiday_active": self._coordinator.is_holiday_active_now,
             "participating_exterior_lights": self._coordinator.resolve_exterior_lights(),
         }
+
+
+class PassableGridOutageSaverSwitch(SwitchEntity):
+    """Master toggle switch for Grid Outage Energy Conservation."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, coordinator: Any) -> None:
+        """Initialize the Grid Outage Energy Saver switch."""
+        self.hass = hass
+        self._entry = entry
+        self._coordinator = coordinator
+        self.entity_id = OUTAGE_SAVER_SWITCH_ENTITY_ID
+        self._attr_unique_id = OUTAGE_SAVER_SWITCH_UNIQUE_ID
+        self._attr_name = "Grid Outage Energy Saver"
+        self._attr_icon = "mdi:transmission-tower-off"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Return system hub device info."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, "system_hub")},
+            name="Passable Smart Light Engine",
+            manufacturer="Passable",
+            model="Smart Lighting Engine Hub",
+            sw_version="2.23.0",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if Grid Outage Saver is enabled."""
+        return bool(self._coordinator.enabled)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable Grid Outage Saver and persist setting."""
+        new_data = {**self._entry.data, CONF_OUTAGE_ENABLED: True}
+        self.hass.data.setdefault(DOMAIN, {}).setdefault(
+            "skip_reload_entries", set()
+        ).add(self._entry.entry_id)
+        self.hass.config_entries.async_update_entry(self._entry, data=new_data)
+        await self._coordinator.async_set_enabled(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable Grid Outage Saver and persist setting."""
+        new_data = {**self._entry.data, CONF_OUTAGE_ENABLED: False}
+        self.hass.data.setdefault(DOMAIN, {}).setdefault(
+            "skip_reload_entries", set()
+        ).add(self._entry.entry_id)
+        self.hass.config_entries.async_update_entry(self._entry, data=new_data)
+        await self._coordinator.async_set_enabled(False)
+        self.async_write_ha_state()
+
+    @property
+    def extra_state_attributes(self) -> Dict[str, Any]:
+        """Expose outage saver configuration and live status."""
+        return self._coordinator.get_snapshot()
 
 

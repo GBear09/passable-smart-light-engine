@@ -105,6 +105,7 @@ from .const import (
     MODE_HOLIDAY,
     MODE_NOTIFICATION,
     MODE_PRESENCE_SIMULATION,
+    OUTAGE_CLAMP_TOLERANCE_PCT,
     OVERRIDE_FADE_TRANSITION_SEC,
     SENSOR_DEBOUNCE_SEC,
     SEVERE_LUX_DEFICIT_THRESHOLD,
@@ -543,6 +544,7 @@ def compute_engine_summary(
     holiday_coord = engine.holiday_lighting
     active_holiday_obj = holiday_coord.active_holiday if holiday_coord else None
     sim_coord = engine.presence_simulation
+    outage_coord = engine.grid_outage
 
     return {
         "total_rooms": total_rooms,
@@ -568,6 +570,13 @@ def compute_engine_summary(
         "presence_simulation_enabled": bool(sim_coord.enabled) if sim_coord else False,
         "presence_simulation_active": bool(sim_coord.is_on) if sim_coord else False,
         "presence_simulation_status": str(sim_coord.status) if sim_coord else "idle",
+        "grid_outage_enabled": bool(outage_coord.enabled) if outage_coord else False,
+        "grid_outage_active": bool(outage_coord.is_active) if outage_coord else False,
+        "grid_outage_max_brightness_pct": int(outage_coord.max_brightness_pct) if outage_coord else 100,
+        "grid_outage_allow_manual_override": bool(outage_coord.allow_manual_override) if outage_coord else True,
+        "grid_outage_turn_off_outside_lights": bool(outage_coord.turn_off_outside_lights) if outage_coord else False,
+        "grid_outage_outside_suppressed": bool(outage_coord.is_outside_shutoff_active) if outage_coord else False,
+        "grid_outage_grid_entity": str(outage_coord.grid_entity) if outage_coord else "",
         "room_modes": room_modes,
     }
 
@@ -595,6 +604,7 @@ class PassableLightingEngine:
         self._notification_showing_active: Dict[str, bool] = {}
         self._presence_simulation: Optional[Any] = None
         self._holiday_lighting: Optional[Any] = None
+        self._grid_outage: Optional[Any] = None
         self._media_daylight_suppressed: Dict[str, bool] = {}
         self._circadian_unsub: Optional[CALLBACK_TYPE] = None
         self._sun_unsub: Optional[CALLBACK_TYPE] = None
@@ -688,6 +698,46 @@ class PassableLightingEngine:
         """Set holiday lighting coordinator."""
         self._holiday_lighting = coordinator
 
+    @property
+    def grid_outage(self) -> Optional[Any]:
+        """Return grid outage energy conservation coordinator."""
+        return self._grid_outage
+
+    @grid_outage.setter
+    def grid_outage(self, coordinator: Any) -> None:
+        """Set grid outage energy conservation coordinator."""
+        self._grid_outage = coordinator
+
+    @property
+    def is_grid_outage_active(self) -> bool:
+        """Return True when Grid Outage Energy Conservation is actively enforcing."""
+        return bool(self._grid_outage and self._grid_outage.is_active)
+
+    @property
+    def is_outage_outside_shutoff_active(self) -> bool:
+        """Return True when outside/holiday lights should stay off due to grid outage."""
+        return bool(self._grid_outage and self._grid_outage.is_outside_shutoff_active)
+
+    @property
+    def outage_allow_manual_override(self) -> bool:
+        """Return True when manual raises above the outage cap are permitted."""
+        if not self._grid_outage:
+            return True
+        return bool(self._grid_outage.allow_manual_override)
+
+    @property
+    def is_in_grid_restore_settle(self) -> bool:
+        """Return True shortly after grid restoration to absorb surge events."""
+        return bool(self._grid_outage and self._grid_outage.is_in_restore_settle_window)
+
+    def get_effective_max_brightness_pct(
+        self, entity_id: Optional[Union[str, List[str]]] = None
+    ) -> int:
+        """Return the effective max brightness cap (100 when outage saver inactive or excluded)."""
+        if not self._grid_outage:
+            return 100
+        return int(self._grid_outage.get_effective_max_brightness_pct(entity_id))
+
     def is_holiday_active(self, entity_id: Optional[str]) -> bool:
         """Check if an entity or any of its group members is currently actively controlled by holiday lighting."""
         if not entity_id or not self._holiday_lighting:
@@ -729,6 +779,8 @@ class PassableLightingEngine:
     def register_controller(self, room_id: str, controller: "RoomController") -> None:
         """Register an active native room controller."""
         self._controllers[room_id] = controller
+        if self._grid_outage:
+            self._grid_outage.refresh_watchers_if_active()
         self.notify_summary_listeners()
         if self._circadian_unsub or self._sun_unsub:
             self.hass.async_create_task(self.async_evaluate_dynamic_circadian(room_id))
@@ -736,6 +788,8 @@ class PassableLightingEngine:
     def unregister_controller(self, room_id: str) -> None:
         """Unregister an active native room controller and clean up pending room timers."""
         self._controllers.pop(room_id, None)
+        if self._grid_outage:
+            self._grid_outage.refresh_watchers_if_active()
         if self._is_stopping:
             override = self._override_timers.get(room_id)
             if override and override.get("cancel_cb"):
@@ -1186,7 +1240,50 @@ class PassableLightingEngine:
         if current_state and current_state.state == "on":
             start_pct = int(round((current_state.attributes.get("brightness", 0) / 255.0) * 100))
 
-        clamped_pct = max(1, min(100, brightness_pct))
+        raw_target_pct = max(1, min(100, brightness_pct))
+        clamped_pct = max(
+            1, min(self.get_effective_max_brightness_pct(light_entity), raw_target_pct)
+        )
+
+        # If a group mixes excluded and non-excluded leaves during an outage, split calls
+        if self.is_grid_outage_active and self._grid_outage:
+            raw_entities = [light_entity] if isinstance(light_entity, str) else list(light_entity)
+            expanded_leaves: List[str] = []
+            for ent in raw_entities:
+                if ent:
+                    for member in get_light_members(self.hass, ent):
+                        if member and member not in expanded_leaves:
+                            expanded_leaves.append(member)
+            excluded_leaves = self._grid_outage.resolve_excluded_leaf_lights()
+            if (
+                len(expanded_leaves) > 1
+                and any(l in excluded_leaves for l in expanded_leaves)
+                and any(l not in excluded_leaves for l in expanded_leaves)
+            ):
+                capped_leaves = [l for l in expanded_leaves if l not in excluded_leaves]
+                uncapped_leaves = [l for l in expanded_leaves if l in excluded_leaves]
+                global_cap = self._grid_outage.max_brightness_pct
+                capped_pct = max(1, min(global_cap, raw_target_pct))
+                engine_context = Context()
+                ttl = transition + DEFAULT_MESH_SETTLE_SEC + 5.0
+                self.register_engine_context(engine_context.id, ttl)
+                self._last_engine_target[room_id] = capped_pct
+                self._last_engine_command[room_id] = time.time()
+                self.set_echo_guard(room_id, capped_pct, start_pct, transition)
+                raw_kelvin = get_circadian_temp(self.hass, min_temp, max_temp) if circadian_enabled else None
+                for subset, pct in ((capped_leaves, capped_pct), (uncapped_leaves, raw_target_pct)):
+                    svc_data: Dict[str, Any] = {
+                        "entity_id": subset,
+                        "brightness_pct": pct,
+                        "transition": transition,
+                    }
+                    if raw_kelvin is not None:
+                        ck = clamp_kelvin_for_entity(self.hass, subset, raw_kelvin)
+                        if ck is not None:
+                            svc_data["color_temp_kelvin"] = ck
+                    await self.hass.services.async_call("light", "turn_on", svc_data, context=engine_context)
+                return
+
         service_data: Dict[str, Any] = {
             "entity_id": light_entity,
             "brightness_pct": clamped_pct,
@@ -1238,7 +1335,9 @@ class PassableLightingEngine:
     ) -> None:
         """Actuate visual notification light bulb with engine context."""
         st = self.hass.states.get(light_entity)
-        clamped_pct = max(1, min(100, brightness_pct))
+        clamped_pct = max(
+            1, min(self.get_effective_max_brightness_pct(light_entity), brightness_pct)
+        )
 
         # Check if already matching to avoid redundant commands
         if st and st.state == "on":
@@ -1370,7 +1469,11 @@ class PassableLightingEngine:
                 return False
 
         current_pct = int(round((attrs.get("brightness", 0) / 255.0) * 100))
-        target_pct = max(1, min(100, self._last_engine_target.get(room_id) or current_pct or 1))
+        effective_max_pct = self.get_effective_max_brightness_pct(entity_id)
+        target_pct = max(
+            1,
+            min(effective_max_pct, self._last_engine_target.get(room_id) or current_pct or 1),
+        )
 
         # Include explicit brightness_pct and arm echo guard so Hue bulbs in prior XY scenes
         # never revert to cached scene brightness or trigger false manual overrides during the 15s fade
@@ -1763,14 +1866,17 @@ class PassableLightingEngine:
         any_secondary_on = len(active_secondary_lights) > 0
 
         # 1. Power grid restoration protection
-        grid_entity = p.get("power_grid_entity")
-        if grid_entity:
-            grid_entity_str = str(grid_entity).strip()
-            if grid_entity_str and grid_entity_str.lower() != "none":
-                grid_state = safe_get_state(self.hass, grid_entity_str, "on")
-                if str(grid_state).lower() in ("off", "unavailable", "unknown"):
-                    _LOGGER.debug("PassableSmartLighting [%s]: Power grid offline. Halting cycle.", room_id)
-                    return
+        # When Grid Outage Saver is enabled, powered rooms stay automated under the brightness cap.
+        # Only halt evaluation via the legacy per-room guard when Grid Outage Saver is disabled/absent.
+        if not (self._grid_outage and self._grid_outage.enabled):
+            grid_entity = p.get("power_grid_entity")
+            if grid_entity:
+                grid_entity_str = str(grid_entity).strip()
+                if grid_entity_str and grid_entity_str.lower() != "none":
+                    grid_state = safe_get_state(self.hass, grid_entity_str, "on")
+                    if str(grid_state).lower() in ("off", "unavailable", "unknown"):
+                        _LOGGER.debug("PassableSmartLighting [%s]: Power grid offline. Halting cycle.", room_id)
+                        return
 
         # 2. Bypass check
         is_simulating = self.is_simulating_presence(light_entity) or any(
@@ -1883,11 +1989,19 @@ class PassableLightingEngine:
                 )
                 return
 
-            # D. Startup Grace Period Filter (prevent false overrides during bridge/device reconnection)
+            # D. Startup Grace Period & Grid Restoration Settle Filter
+            # (prevent false overrides during bridge/device reconnection or power restoration surges)
             ctrl = self._controllers.get(room_id)
             if ctrl and (time.time() - ctrl.started_at) < STARTUP_SETTLE_SEC:
                 _LOGGER.debug(
                     "PassableSmartLighting [%s]: Ignoring light change during startup grace period (%s%%)",
+                    room_id,
+                    current_pct,
+                )
+                return
+            if self.is_in_grid_restore_settle:
+                _LOGGER.debug(
+                    "PassableSmartLighting [%s]: Ignoring light change during grid restoration settle window (%s%%)",
                     room_id,
                     current_pct,
                 )
@@ -1956,6 +2070,29 @@ class PassableLightingEngine:
                     is_manual_action = True
 
             if is_manual_action and is_light_on:
+                if self.is_grid_outage_active and not self.outage_allow_manual_override:
+                    effective_max_pct = self.get_effective_max_brightness_pct(active_light_target)
+                    if current_pct > (effective_max_pct + OUTAGE_CLAMP_TOLERANCE_PCT):
+                        _LOGGER.info(
+                            "PassableSmartLighting [%s]: Grid outage strict cap active; clamping manual %s%% to %s%%.",
+                            room_id,
+                            current_pct,
+                            effective_max_pct,
+                        )
+                        if active_light_target:
+                            await self.async_turn_on_light(
+                                room_id,
+                                active_light_target,
+                                effective_max_pct,
+                                circadian_enabled,
+                                min_color_temp,
+                                max_color_temp,
+                                transition=1.0,
+                            )
+                        self.schedule_manual_override(room_id, override_timeout_min, manual_override_entity)
+                        await self.async_sync_helper(manual_override_entity, True)
+                        return
+
                 self.schedule_manual_override(room_id, override_timeout_min, manual_override_entity)
                 await self.async_sync_helper(manual_override_entity, True)
 
@@ -2210,6 +2347,7 @@ class PassableLightingEngine:
         media_prefs = learning_data.get("media_prefs", {}).get(room_id, [])
         late_night_prefs = learning_data.get("late_night_prefs", {}).get(room_id, [])
         cmd_transition = float(p.get("transition", 1.0))
+        effective_max_pct = self.get_effective_max_brightness_pct(active_light_target)
 
         # Mode A: Media Playing
         if self.check_media(media_entities):
@@ -2272,6 +2410,7 @@ class PassableLightingEngine:
                 if is_light_on and active_light_target:
                     await self.async_turn_off_light(room_id, active_light_target)
                 return
+            target_pct = min(target_pct, effective_max_pct)
             if abs(current_pct - target_pct) >= 3 and active_light_target:
                 _LOGGER.info(
                     "PassableSmartLighting [%s]: Media active. Setting lights to %s%% (learned/seed)",
@@ -2312,6 +2451,7 @@ class PassableLightingEngine:
                 if is_light_on and active_light_target:
                     await self.async_turn_off_light(room_id, active_light_target)
                 return
+            target_pct = min(target_pct, effective_max_pct)
             if abs(current_pct - target_pct) >= 3 and active_light_target:
                 _LOGGER.info(
                     "PassableSmartLighting [%s]: Late night mode active. Setting lights to %s%%",
@@ -2338,6 +2478,10 @@ class PassableLightingEngine:
             "override_expired",
             "notification_trigger_change",
             "notification_cleared",
+            "grid_outage_started",
+            "grid_outage_settings_updated",
+            "grid_outage_disabled",
+            "grid_restored",
         )
 
         sun_state = self.hass.states.get("sun.sun")
@@ -2348,7 +2492,10 @@ class PassableLightingEngine:
         opt_lux = self.get_smoothed_lux_optional(room_id, lux_sensor) if lux_sensor else None
         if opt_lux is None:
             if not is_light_on and (elev <= 0.0 or min_occupied_pct > 0):
-                fallback_pct = max(MIN_VISIBLE_PCT, int(min_occupied_pct) if min_occupied_pct > 0 else 50)
+                fallback_pct = min(
+                    effective_max_pct,
+                    max(MIN_VISIBLE_PCT, int(min_occupied_pct) if min_occupied_pct > 0 else 50),
+                )
                 _LOGGER.info(
                     "PassableSmartLighting [%s]: Lux sensor unavailable/unknown on occupancy; applying fallback brightness %s%%.",
                     room_id,
@@ -2382,6 +2529,8 @@ class PassableLightingEngine:
         needed_pct = calculate_required_pct(
             target_lux, current_lux, room_curves, default_lux_ratio, min_occupied_pct, active_pct=current_pct
         )
+        if needed_pct > 0:
+            needed_pct = min(needed_pct, effective_max_pct)
 
         # Check hysteresis and deadbands
         pct_diff = abs(current_pct - needed_pct)
@@ -2417,7 +2566,7 @@ class PassableLightingEngine:
         elif is_light_on:
             if needed_pct == 0 and trigger_id in ("light_change", "manual_turn_on"):
                 # User just turned on the switch; maintain comfortable floor rather than plunging room into darkness
-                effective_floor = max(MIN_VISIBLE_PCT, int(min_occupied_pct or 0))
+                effective_floor = min(effective_max_pct, max(MIN_VISIBLE_PCT, int(min_occupied_pct or 0)))
                 if abs(current_pct - effective_floor) >= 5:
                     _LOGGER.info(
                         "PassableSmartLighting [%s]: Light turned on while ambient lux sufficient; holding minimum floor (%s%%) instead of turning off.",
@@ -2525,13 +2674,14 @@ class PassableLightingEngine:
                         return
 
                     # 3. Bounded gentle step trimming
-                    effective_floor = max(MIN_VISIBLE_PCT, int(min_occupied_pct or 0))
+                    effective_floor = min(effective_max_pct, max(MIN_VISIBLE_PCT, int(min_occupied_pct or 0)))
                     if needed_pct > current_pct:
                         step = min(MAX_CLOSED_LOOP_TRIM_PCT, needed_pct - current_pct)
-                        target_trim_pct = min(100, current_pct + max(5, step))
+                        target_trim_pct = min(effective_max_pct, current_pct + max(5, step))
                     else:
                         step = min(MAX_CLOSED_LOOP_TRIM_PCT, current_pct - needed_pct)
                         target_trim_pct = max(effective_floor, current_pct - max(5, step))
+                    target_trim_pct = min(effective_max_pct, target_trim_pct)
 
                     if target_trim_pct == current_pct:
                         return
@@ -2584,6 +2734,13 @@ class PassableLightingEngine:
     ) -> None:
         """Schedule preference learning with 180s dwell validation to filter transient adjustments."""
         self.cancel_pending_learning(room_id)
+
+        if self.is_grid_outage_active:
+            _LOGGER.debug(
+                "PassableSmartLighting [%s]: Skipping preference learning while grid outage cap is active.",
+                room_id,
+            )
+            return
 
         if self.is_notification_active(room_id):
             _LOGGER.debug(
@@ -2806,6 +2963,13 @@ class PassableLightingEngine:
                 prev()
             except Exception:
                 pass
+
+        if self.is_grid_outage_active:
+            _LOGGER.debug(
+                "PassableSmartLighting [%s]: Skipping automated yield calibration while grid outage cap is active.",
+                room_id,
+            )
+            return
 
         if self.is_notification_active(room_id):
             _LOGGER.debug(
