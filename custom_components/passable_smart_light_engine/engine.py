@@ -572,6 +572,8 @@ def compute_engine_summary(
         "presence_simulation_status": str(sim_coord.status) if sim_coord else "idle",
         "grid_outage_enabled": bool(outage_coord.enabled) if outage_coord else False,
         "grid_outage_active": bool(outage_coord.is_active) if outage_coord else False,
+        "grid_outage_phase": str(outage_coord.phase) if outage_coord else "inactive",
+        "grid_outage_daytime_active": bool(outage_coord.is_daytime_block_active) if outage_coord else False,
         "grid_outage_max_brightness_pct": int(outage_coord.max_brightness_pct) if outage_coord else 100,
         "grid_outage_allow_manual_override": bool(outage_coord.allow_manual_override) if outage_coord else True,
         "grid_outage_turn_off_outside_lights": bool(outage_coord.turn_off_outside_lights) if outage_coord else False,
@@ -737,6 +739,34 @@ class PassableLightingEngine:
         if not self._grid_outage:
             return 100
         return int(self._grid_outage.get_effective_max_brightness_pct(entity_id))
+
+    def _get_room_lux_for_controller(self, room_id: Optional[str]) -> Optional[float]:
+        """Return smoothed ambient lux for a room if configured and available."""
+        if not room_id:
+            return None
+        ctrl = self._controllers.get(room_id)
+        if not ctrl:
+            return None
+        lux_sensor = ctrl.entry_data.get(CONF_LUX_SENSOR)
+        if not lux_sensor:
+            return None
+        return self.get_smoothed_lux_optional(room_id, lux_sensor)
+
+    def is_outage_daytime_blocked(
+        self,
+        entity_id: Optional[Union[str, List[str]]] = None,
+        room_id: Optional[str] = None,
+    ) -> bool:
+        """Return True when daytime grid outage conservation blocks turning on entity_id."""
+        if not self._grid_outage or not self._grid_outage.is_daytime_block_active:
+            return False
+        room_lux = self._get_room_lux_for_controller(room_id)
+        if entity_id is None:
+            lux_thresh = self._grid_outage.daytime_lux_threshold
+            if lux_thresh > 0 and room_lux is not None and room_lux < float(lux_thresh):
+                return False
+            return True
+        return bool(self._grid_outage.is_entity_daytime_blocked(entity_id, room_lux=room_lux))
 
     def is_holiday_active(self, entity_id: Optional[str]) -> bool:
         """Check if an entity or any of its group members is currently actively controlled by holiday lighting."""
@@ -1245,7 +1275,7 @@ class PassableLightingEngine:
             1, min(self.get_effective_max_brightness_pct(light_entity), raw_target_pct)
         )
 
-        # If a group mixes excluded and non-excluded leaves during an outage, split calls
+        # If a group mixes excluded/daytime-blocked leaves during an outage, split or filter calls
         if self.is_grid_outage_active and self._grid_outage:
             raw_entities = [light_entity] if isinstance(light_entity, str) else list(light_entity)
             expanded_leaves: List[str] = []
@@ -1254,6 +1284,26 @@ class PassableLightingEngine:
                     for member in get_light_members(self.hass, ent):
                         if member and member not in expanded_leaves:
                             expanded_leaves.append(member)
+            if self._grid_outage.is_daytime_block_active and expanded_leaves:
+                room_lux = self._get_room_lux_for_controller(room_id)
+                allowed_leaves = [
+                    l
+                    for l in expanded_leaves
+                    if not self._grid_outage.is_leaf_daytime_blocked(l, room_lux=room_lux)
+                ]
+                if not allowed_leaves:
+                    _LOGGER.debug(
+                        "PassableSmartLighting [%s]: Suppressing turn_on on '%s' due to daytime grid outage conservation.",
+                        room_id,
+                        light_entity,
+                    )
+                    return
+                if len(allowed_leaves) < len(expanded_leaves):
+                    light_entity = allowed_leaves
+                    expanded_leaves = allowed_leaves
+                    clamped_pct = max(
+                        1, min(self.get_effective_max_brightness_pct(light_entity), raw_target_pct)
+                    )
             excluded_leaves = self._grid_outage.resolve_excluded_leaf_lights()
             if (
                 len(expanded_leaves) > 1
@@ -2071,6 +2121,15 @@ class PassableLightingEngine:
 
             if is_manual_action and is_light_on:
                 if self.is_grid_outage_active and not self.outage_allow_manual_override:
+                    if active_light_target and self.is_outage_daytime_blocked(
+                        active_light_target, room_id=room_id
+                    ):
+                        _LOGGER.info(
+                            "PassableSmartLighting [%s]: Daytime grid outage strict mode active; turning manual light back OFF without locking override.",
+                            room_id,
+                        )
+                        await self.async_turn_off_light(room_id, active_light_target, transition=1.0)
+                        return
                     effective_max_pct = self.get_effective_max_brightness_pct(active_light_target)
                     if current_pct > (effective_max_pct + OUTAGE_CLAMP_TOLERANCE_PCT):
                         _LOGGER.info(
@@ -2349,6 +2408,24 @@ class PassableLightingEngine:
         cmd_transition = float(p.get("transition", 1.0))
         effective_max_pct = self.get_effective_max_brightness_pct(active_light_target)
 
+        # Daytime Grid Outage Conservation: prevent automated indoor turn-ons when daylight is sufficient
+        if active_light_target and self.is_outage_daytime_blocked(
+            active_light_target, room_id=room_id
+        ):
+            self._last_active_mode[room_id] = "grid_outage_daytime"
+            if is_light_on and not self.is_manual_override_active(room_id):
+                _LOGGER.info(
+                    "PassableSmartLighting [%s]: Daytime grid outage conservation active; turning lights OFF.",
+                    room_id,
+                )
+                await self.async_turn_off_light(room_id, active_light_target)
+            else:
+                _LOGGER.debug(
+                    "PassableSmartLighting [%s]: Daytime grid outage conservation active; suppressing automated turn-on.",
+                    room_id,
+                )
+            return
+
         # Mode A: Media Playing
         if self.check_media(media_entities):
             self._last_active_mode[room_id] = "media"
@@ -2479,6 +2556,8 @@ class PassableLightingEngine:
             "notification_trigger_change",
             "notification_cleared",
             "grid_outage_started",
+            "grid_outage_daytime_started",
+            "grid_outage_daytime_ended",
             "grid_outage_settings_updated",
             "grid_outage_disabled",
             "grid_restored",

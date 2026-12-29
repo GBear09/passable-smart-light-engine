@@ -2,6 +2,20 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.24.0] - 2026-12-29
+
+### Added
+- **Daytime vs. Nighttime Grid Outage Conservation**:
+  - Extended `GridOutageCoordinator` to monitor `sun.sun` elevation during active outages (with `1.0°` hysteresis) and separate daytime vs. nighttime behavior without removing existing settings.
+  - During **daytime outages** (`sun.sun` elevation `>= outage_daytime_min_sun_elevation`, default `5°`), indoor lights are turned off and prevented from turning on automatically across room modes (Media, Late Night, Ambient Lux, Task Floor, and Presence Simulation).
+  - During **nighttime outages** (or when `sun.sun` is unavailable), existing brightness-cap conservation (`outage_max_brightness_pct`, default `50%`) continues unchanged.
+  - Added optional `outage_daytime_lux_threshold` (default `0 lx`, pure sun elevation; `1–150 lx` falls back to the nighttime cap in dark/stormy rooms) and `outage_daytime_excluded_lights` (default `[]`, for windowless rooms such as basements that stay capped instead of turned off during daytime outages).
+  - Reuses the existing `outage_allow_manual_override` toggle for both daytime and nighttime (strict mode turns manual daytime turn-ons back off without locking override; hybrid mode allows manual daytime turn-ons clamped to the max brightness cap while still turning off `unavailable → on` hardware reconnects).
+  - Updated `passable-lighting-card.js` summary chip, Engine status bar, and Grid Outage Saver settings subview with a dedicated **Daytime Conservation** section and live sun elevation indicator.
+- **Floor Long-Press Safeguard (`passable-lighting-card.js`)**:
+  - Cancelled the 450ms floor hold timer if the pointer moves more than `8px`, preventing accidental activation while scrolling.
+  - Changed floor long-press (`bento`, `capsules`, `rings` layouts) to only turn floors **OFF**; when all lights on a floor are already off, long-pressing now opens the floor drawer instead of turning on every room on that floor.
+
 ## [2.23.1] - 2026-12-28
 
 ### Fixed

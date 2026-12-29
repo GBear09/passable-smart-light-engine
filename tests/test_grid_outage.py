@@ -194,6 +194,10 @@ from custom_components.passable_smart_light_engine.const import (
     CONF_NOTIFICATION_LIGHT_ENABLED,
     CONF_NOTIFICATION_LIGHT_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+    CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
+    CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
     CONF_OUTAGE_ENABLED,
     CONF_OUTAGE_EXCLUDED_LIGHTS,
     CONF_OUTAGE_EXTRA_LIGHTS,
@@ -949,6 +953,231 @@ class TestGridOutageCoordinator(unittest.IsolatedAsyncioTestCase):
         ]
         self.assertTrue(on_calls)
         self.assertEqual(on_calls[-1]["data"]["brightness_pct"], 50)
+
+    async def test_daytime_outage_turns_off_and_blocks_automation_and_sim(self) -> None:
+        """During daytime outages (sun >= 5°), lit rooms turn off and Mode A/B/C & sim are blocked."""
+        self.hass.states.set("sun.sun", "above_horizon", {"elevation": 20.0, "azimuth": 180.0})
+        self.hass.states.set("binary_sensor.kitchen_motion", "on")
+        self.hass.states.set("sensor.kitchen_lux", "5")
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+
+        self.assertTrue(self.outage.is_daytime_block_active)
+        self.assertEqual(self.outage.phase, "daytime_block")
+
+        kitchen_offs = [
+            c
+            for c in self.hass.services.calls
+            if c["service"] == "turn_off" and c["data"].get("entity_id") == "light.kitchen"
+        ]
+        hall_offs = [
+            c
+            for c in self.hass.services.calls
+            if c["service"] == "turn_off" and c["data"].get("entity_id") == "light.hall_lamp"
+        ]
+        self.assertTrue(kitchen_offs)
+        self.assertTrue(hall_offs)
+        # Never calls turn_off directly on a group entity
+        self.assertNotIn(
+            "light.interior_lights",
+            [c["data"].get("entity_id") for c in self.hass.services.calls],
+        )
+
+        # Simulate room lights now off and verify Mode C / Late Night / Media / Sim stay suppressed
+        self.hass.states.set("light.kitchen", "off")
+        self.hass.services.calls.clear()
+        await self.engine.async_handle_engine_cycle(
+            {**self.room_entry, "trigger_id": "presence_change"}
+        )
+        self.assertEqual(
+            [c for c in self.hass.services.calls if c["service"] == "turn_on"],
+            [],
+        )
+
+        # Presence simulation indoor turn-on must also be skipped
+        await self.sim_coord._async_execute_event(
+            SimulationEvent(
+                entity_id="light.hall_lamp",
+                state="on",
+                target_time=dt_mod.datetime.now(dt_mod.timezone.utc),
+                brightness_pct=80,
+            )
+        )
+        self.assertEqual(
+            [c for c in self.hass.services.calls if c["service"] == "turn_on"],
+            [],
+        )
+
+    async def test_daytime_sunset_sunrise_transitions_and_hysteresis(self) -> None:
+        """Sun crossing threshold transitions smoothly between nighttime cap and daytime block with 1° hysteresis."""
+        # Start outage at night (2°)
+        self.hass.states.set("sun.sun", "above_horizon", {"elevation": 2.0, "azimuth": 90.0})
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+        self.assertFalse(self.outage.is_daytime_block_active)
+        self.assertEqual(self.outage.phase, "nighttime_cap")
+
+        # Cross up past 5° -> daytime block turns off lit indoor lights
+        self.hass.services.calls.clear()
+        self.hass.states.set(
+            "sun.sun", "above_horizon", {"elevation": 6.0, "azimuth": 100.0}, fire=True
+        )
+        await self.hass.drain_tasks()
+        self.assertTrue(self.outage.is_daytime_block_active)
+        self.assertTrue(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.kitchen"
+                for c in self.hass.services.calls
+            )
+        )
+
+        # Dip to 4.5° (within 1° hysteresis of 5°) -> MUST stay daytime
+        self.hass.states.set(
+            "sun.sun", "above_horizon", {"elevation": 4.5, "azimuth": 250.0}, fire=True
+        )
+        await self.hass.drain_tasks()
+        self.assertTrue(self.outage.is_daytime_block_active)
+
+        # Drop below 4.0° (to 3.5°) -> transitions back to nighttime cap
+        self.hass.states.set(
+            "sun.sun", "above_horizon", {"elevation": 3.5, "azimuth": 260.0}, fire=True
+        )
+        await self.hass.drain_tasks()
+        self.assertFalse(self.outage.is_daytime_block_active)
+        self.assertEqual(self.outage.phase, "nighttime_cap")
+
+    async def test_daytime_excluded_and_lux_fallback(self) -> None:
+        """Daytime-excluded (windowless) lights stay capped; optional lux threshold enables dark-room fallback."""
+        self.hass.states.set("sun.sun", "above_horizon", {"elevation": 25.0, "azimuth": 180.0})
+        self.hass.states.set("sensor.kitchen_lux", "10")
+        await self.outage.async_update_options(
+            {
+                CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS: ["light.hall_lamp"],
+                CONF_OUTAGE_DAYTIME_LUX_THRESHOLD: 0,
+            }
+        )
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+
+        # Default 0 lx blocks kitchen even at 10 lx, while hall_lamp (daytime-excluded) stays ON capped at 50%
+        self.assertTrue(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.kitchen"
+                for c in self.hass.services.calls
+            )
+        )
+        hall_on_calls = [
+            c
+            for c in self.hass.services.calls
+            if c["service"] == "turn_on" and c["data"].get("entity_id") == "light.hall_lamp"
+        ]
+        self.assertTrue(hall_on_calls)
+        self.assertEqual(hall_on_calls[-1]["data"]["brightness_pct"], 50)
+        self.assertFalse(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.hall_lamp"
+                for c in self.hass.services.calls
+            )
+        )
+
+        # Now enable dark-room lux fallback at 15 lx -> kitchen (10 lx < 15 lx) is no longer blocked
+        await self.outage.async_update_options({CONF_OUTAGE_DAYTIME_LUX_THRESHOLD: 15})
+        self.assertFalse(self.engine.is_outage_daytime_blocked("light.kitchen", room_id="kitchen"))
+        self.assertTrue(self.outage.is_leaf_daytime_blocked("light.low_lamp"))
+
+    async def test_daytime_strict_vs_hybrid_manual_override(self) -> None:
+        """Strict mode turns manual daytime turn-on OFF; hybrid mode allows it capped at 50% and blocks reconnects."""
+        self.hass.states.set("sun.sun", "above_horizon", {"elevation": 20.0, "azimuth": 180.0})
+        self.hass.states.set("light.hall_lamp", "off")
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+
+        # Strict mode: manual turn-on is turned back OFF
+        self.hass.services.calls.clear()
+        self.hass.states.set(
+            "light.hall_lamp",
+            "on",
+            {"brightness": _brightness_for_pct(100), "supported_color_modes": ["brightness"]},
+            context=Context(user_id="user_1"),
+            fire=True,
+        )
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertTrue(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.hall_lamp"
+                for c in self.hass.services.calls
+            )
+        )
+
+        # Hybrid mode: manual turn-on stays ON, clamped to 50%
+        await self.outage.async_update_options({CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE: True})
+        self.hass.services.calls.clear()
+        self.hass.states.set("light.hall_lamp", "off")
+        self.hass.states.set(
+            "light.hall_lamp",
+            "on",
+            {"brightness": _brightness_for_pct(100), "supported_color_modes": ["brightness"]},
+            context=Context(user_id="user_1"),
+            fire=True,
+        )
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertFalse(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.hall_lamp"
+                for c in self.hass.services.calls
+            )
+        )
+        on_calls = [
+            c
+            for c in self.hass.services.calls
+            if c["service"] == "turn_on" and c["data"].get("entity_id") == "light.hall_lamp"
+        ]
+        self.assertTrue(on_calls)
+        self.assertEqual(on_calls[-1]["data"]["brightness_pct"], 50)
+
+        # Hybrid mode: hardware reconnect (unavailable -> on) is STILL turned OFF during daytime
+        self.hass.services.calls.clear()
+        self.hass.states.set("light.hall_lamp", "unavailable")
+        self.hass.states.set(
+            "light.hall_lamp",
+            "on",
+            {"brightness": _brightness_for_pct(100), "supported_color_modes": ["brightness"]},
+            context=Context(),
+            fire=True,
+        )
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertTrue(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.hall_lamp"
+                for c in self.hass.services.calls
+            )
+        )
+
+    async def test_daytime_block_disabled_preserves_nighttime_cap_behavior(self) -> None:
+        """Setting outage_daytime_block_lights=False keeps v2.23.1 cap-only behavior during daylight."""
+        self.hass.states.set("sun.sun", "above_horizon", {"elevation": 35.0, "azimuth": 180.0})
+        await self.outage.async_update_options({CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS: False})
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+
+        self.assertFalse(self.outage.is_daytime_block_active)
+        self.assertEqual(self.outage.phase, "nighttime_cap")
+        self.assertFalse(
+            any(
+                c["service"] == "turn_off" and c["data"].get("entity_id") == "light.kitchen"
+                for c in self.hass.services.calls
+            )
+        )
+        kitchen_on = [
+            c
+            for c in self.hass.services.calls
+            if c["service"] == "turn_on" and c["data"].get("entity_id") == "light.kitchen"
+        ]
+        self.assertTrue(kitchen_on)
+        self.assertEqual(kitchen_on[-1]["data"]["brightness_pct"], 50)
 
 
 if __name__ == "__main__":

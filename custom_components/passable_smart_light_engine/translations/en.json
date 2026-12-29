@@ -455,7 +455,11 @@
           "outage_extra_lights": "Additional Indoor Lights / Groups",
           "outage_excluded_lights": "Excluded Lights (Exempt from Cap & Shutoff)",
           "outage_turn_off_outside_lights": "Turn Off Outside & Holiday Lights",
-          "outage_outside_lights": "Additional Outside Lights / Groups"
+          "outage_outside_lights": "Additional Outside Lights / Groups",
+          "outage_daytime_block_lights": "Prevent Indoor Lights Turning On During Daytime",
+          "outage_daytime_min_sun_elevation": "Daylight Sun Elevation Threshold (°)",
+          "outage_daytime_lux_threshold": "Dark-Room Lux Fallback (0 = Sun Only)",
+          "outage_daytime_excluded_lights": "Daytime-Allowed Lights / Groups (Windowless Rooms)"
         },
         "data_description": {
           "outage_enabled": "Automatically enforce brightness caps and outside light shutoff when the power grid goes offline.",
@@ -465,7 +469,11 @@
           "outage_extra_lights": "Extra indoor lights or groups (e.g. light.interior_lights) capped in addition to Smart Light Engine rooms.",
           "outage_excluded_lights": "Safety or essential lights that should never be dimmed or turned off during an outage.",
           "outage_turn_off_outside_lights": "Turn off Exterior Dusk-to-Dawn, Holiday lights, decoration plugs, and additional outside lights during an outage, resuming when power returns.",
-          "outage_outside_lights": "Extra outdoor lights or groups (e.g. light.outside_lights) turned off during an outage."
+          "outage_outside_lights": "Extra outdoor lights or groups (e.g. light.outside_lights) turned off during an outage.",
+          "outage_daytime_block_lights": "When enabled, indoor lights are turned off and blocked from turning on automatically during daylight outages (with 1° hysteresis).",
+          "outage_daytime_min_sun_elevation": "Minimum sun elevation in degrees considered sufficient daylight for daytime outage shutoff. Default: 5°.",
+          "outage_daytime_lux_threshold": "Optional room lux fallback. If above 0 and a room's lux sensor reads below this level, the room falls back to the nighttime brightness cap. Default: 0 lx (sun only).",
+          "outage_daytime_excluded_lights": "Windowless or interior lights/groups allowed to run at the nighttime brightness cap during daytime outages instead of being turned off."
         }
       },
       "presence_simulation_options": {

@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.23.1";
+const CARD_VERSION = "2.24.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -2824,17 +2824,37 @@ class PassableLightingCard extends LitElement {
     return leaves;
   }
 
-  _handleRingPointerDown(floor) {
+  _handleRingPointerDown(floor, ev = null) {
     clearTimeout(this._ringHoldTimer);
     this._ringHoldFired = false;
+    this._ringHoldStart = ev ? { x: ev.clientX, y: ev.clientY } : null;
     this._ringHoldTimer = setTimeout(() => {
       this._ringHoldFired = true;
-      this._toggleFloor(floor);
+      this._ringHoldStart = null;
+      const anyOn = floor.leaves.some((id) => this._isLightOn(id));
+      if (anyOn) {
+        this._turnOffFloor(floor);
+      } else {
+        this._fireHaptic("light");
+        this._toggleDrawer(floor.id);
+      }
     }, 450);
+  }
+
+  _handleRingPointerMove(ev) {
+    if (!this._ringHoldTimer || !this._ringHoldStart || !ev) return;
+    const dist = Math.hypot(
+      ev.clientX - this._ringHoldStart.x,
+      ev.clientY - this._ringHoldStart.y
+    );
+    if (dist > 8) {
+      this._handleRingPointerCancel();
+    }
   }
 
   _handleRingPointerUp() {
     clearTimeout(this._ringHoldTimer);
+    this._ringHoldStart = null;
   }
 
   _handleRingClick(floor, ev) {
@@ -2850,6 +2870,7 @@ class PassableLightingCard extends LitElement {
   _handleRingPointerCancel() {
     clearTimeout(this._ringHoldTimer);
     this._ringHoldFired = false;
+    this._ringHoldStart = null;
   }
 
   // ==========================================
@@ -2870,19 +2891,35 @@ class PassableLightingCard extends LitElement {
     if (gridOutage.active) {
       const cap = gridOutage.max_brightness_pct;
       const outsideNote = gridOutage.turn_off_outside_lights ? ", outside lights off" : "";
-      summaryAlerts.push({
-        severity: 3,
-        cls: "warning",
-        icon: "mdi:transmission-tower-off",
-        label: `Grid Outage · Max ${cap}%`,
-        shortLabel: `Outage ${cap}%`,
-        title: `Grid outage active — indoor lights capped at ${cap}%${outsideNote}. Tap to configure.`,
-        onClick: (ev) => {
-          ev.stopPropagation();
-          this._openModal("engine");
-          this._openOutageSettings();
-        },
-      });
+      if (gridOutage.daytime_active) {
+        summaryAlerts.push({
+          severity: 3,
+          cls: "warning",
+          icon: "mdi:transmission-tower-off",
+          label: "Grid Outage · Daylight Off",
+          shortLabel: "Outage · Day Off",
+          title: `Grid outage active — daytime conservation blocking indoor lights${outsideNote}. Tap to configure.`,
+          onClick: (ev) => {
+            ev.stopPropagation();
+            this._openModal("engine");
+            this._openOutageSettings();
+          },
+        });
+      } else {
+        summaryAlerts.push({
+          severity: 3,
+          cls: "warning",
+          icon: "mdi:transmission-tower-off",
+          label: `Grid Outage · Max ${cap}%`,
+          shortLabel: `Outage ${cap}%`,
+          title: `Grid outage active — indoor lights capped at ${cap}%${outsideNote}. Tap to configure.`,
+          onClick: (ev) => {
+            ev.stopPropagation();
+            this._openModal("engine");
+            this._openOutageSettings();
+          },
+        });
+      }
     }
     if (metrics.overrideCount > 0) {
       summaryAlerts.push({
@@ -3262,12 +3299,13 @@ class PassableLightingCard extends LitElement {
             <button
               type="button"
               class="bento-pill ${spanCls} ${isOddLast ? "bento-odd-last" : ""} ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
-              @pointerdown=${() => this._handleRingPointerDown(f)}
+              @pointerdown=${(ev) => this._handleRingPointerDown(f, ev)}
+              @pointermove=${(ev) => this._handleRingPointerMove(ev)}
               @pointerup=${() => this._handleRingPointerUp()}
               @pointercancel=${() => this._handleRingPointerCancel()}
               @pointerleave=${() => this._handleRingPointerCancel()}
               @click=${(ev) => this._handleRingClick(f, ev)}
-              title="Tap: expand ${f.name} • Hold: toggle ${f.name}"
+              title="Tap: expand ${f.name} • Hold: turn off ${f.name}"
             >
               <div class="bento-icon-wrap ${isOn ? "lit" : ""}">
                 <ha-icon icon="${f.icon}" style="--mdc-icon-size:15px;"></ha-icon>
@@ -3309,12 +3347,13 @@ class PassableLightingCard extends LitElement {
             <button
               type="button"
               class="capsule-tile ${isOn ? "lit" : ""} ${isSelected ? "selected" : ""}"
-              @pointerdown=${() => this._handleRingPointerDown(f)}
+              @pointerdown=${(ev) => this._handleRingPointerDown(f, ev)}
+              @pointermove=${(ev) => this._handleRingPointerMove(ev)}
               @pointerup=${() => this._handleRingPointerUp()}
               @pointercancel=${() => this._handleRingPointerCancel()}
               @pointerleave=${() => this._handleRingPointerCancel()}
               @click=${(ev) => this._handleRingClick(f, ev)}
-              title="Tap: expand ${f.name} • Hold: toggle ${f.name} (${fs.on}/${fs.total}${isOn ? `, ${fs.pct}% avg` : ""})"
+              title="Tap: expand ${f.name} • Hold: turn off ${f.name} (${fs.on}/${fs.total}${isOn ? `, ${fs.pct}% avg` : ""})"
             >
               ${isOn
                 ? html`<div class="capsule-fill" style="height:${fillHeight}%;"></div>`
@@ -3349,12 +3388,13 @@ class PassableLightingCard extends LitElement {
             <button
               type="button"
               class="ring-tile-btn ${isSelected ? "selected" : ""}"
-              @pointerdown=${() => this._handleRingPointerDown(f)}
+              @pointerdown=${(ev) => this._handleRingPointerDown(f, ev)}
+              @pointermove=${(ev) => this._handleRingPointerMove(ev)}
               @pointerup=${() => this._handleRingPointerUp()}
               @pointercancel=${() => this._handleRingPointerCancel()}
               @pointerleave=${() => this._handleRingPointerCancel()}
               @click=${(ev) => this._handleRingClick(f, ev)}
-              title="Tap: expand ${f.name} • Hold: toggle ${f.name}"
+              title="Tap: expand ${f.name} • Hold: turn off ${f.name}"
             >
               <div class="ring-wrap">
                 <svg class="ring-svg" viewBox="0 0 40 40">
@@ -4712,26 +4752,41 @@ class PassableLightingCard extends LitElement {
       return {
         enabled: wsOutage.enabled !== false,
         active: Boolean(wsOutage.active),
+        phase: wsOutage.phase || (wsOutage.active ? "nighttime_cap" : "inactive"),
         grid_entity: wsOutage.grid_entity || "binary_sensor.power_grid_status",
         grid_state: wsOutage.grid_state || "unknown",
         max_brightness_pct: Number(wsOutage.max_brightness_pct ?? 50),
         allow_manual_override: Boolean(wsOutage.allow_manual_override),
         turn_off_outside_lights: wsOutage.turn_off_outside_lights !== false,
+        daytime_block_lights: wsOutage.daytime_block_lights !== false,
+        daytime_active: Boolean(wsOutage.daytime_active),
+        sun_elevation:
+          wsOutage.sun_elevation !== undefined && wsOutage.sun_elevation !== null
+            ? Number(wsOutage.sun_elevation)
+            : null,
+        daytime_min_sun_elevation: Number(wsOutage.daytime_min_sun_elevation ?? 5),
+        daytime_lux_threshold: Number(wsOutage.daytime_lux_threshold ?? 0),
+        daytime_excluded_lights: Array.isArray(wsOutage.daytime_excluded_lights)
+          ? wsOutage.daytime_excluded_lights
+          : [],
         extra_lights: Array.isArray(wsOutage.extra_lights) ? wsOutage.extra_lights : [],
         outside_lights: Array.isArray(wsOutage.outside_lights) ? wsOutage.outside_lights : [],
         excluded_lights: Array.isArray(wsOutage.excluded_lights) ? wsOutage.excluded_lights : [],
         monitored_indoor_count: Number(wsOutage.monitored_indoor_count ?? 0),
         outside_targets_count: Number(wsOutage.outside_targets_count ?? 0),
         clamped_lights_count: Number(wsOutage.clamped_lights_count ?? 0),
+        blocked_lights_count: Number(wsOutage.blocked_lights_count ?? 0),
         outside_suppressed: Boolean(wsOutage.outside_suppressed),
       };
     }
     const summaryAttrs = this.hass?.states?.["sensor.passable_smart_light_engine_summary"]?.attributes || {};
     const activeSt = this.hass?.states?.["binary_sensor.grid_outage_energy_saver_active"];
     const switchSt = this.hass?.states?.["switch.grid_outage_energy_saver"];
+    const sunSt = this.hass?.states?.["sun.sun"];
     const attrs = activeSt?.attributes || switchSt?.attributes || {};
     const gridEntity =
       attrs.grid_entity || summaryAttrs.grid_outage_grid_entity || "binary_sensor.power_grid_status";
+    const rawElev = attrs.sun_elevation ?? sunSt?.attributes?.elevation;
     return {
       enabled:
         attrs.enabled !== undefined
@@ -4740,6 +4795,10 @@ class PassableLightingCard extends LitElement {
             ? switchSt.state !== "off"
             : summaryAttrs.grid_outage_enabled !== false,
       active: Boolean(activeSt?.state === "on" || summaryAttrs.grid_outage_active),
+      phase:
+        attrs.phase ||
+        summaryAttrs.grid_outage_phase ||
+        (activeSt?.state === "on" ? "nighttime_cap" : "inactive"),
       grid_entity: gridEntity,
       grid_state: attrs.grid_state || this.hass?.states?.[gridEntity]?.state || "unknown",
       max_brightness_pct: Number(
@@ -4752,12 +4811,22 @@ class PassableLightingCard extends LitElement {
         attrs.turn_off_outside_lights !== undefined
           ? Boolean(attrs.turn_off_outside_lights)
           : summaryAttrs.grid_outage_turn_off_outside_lights !== false,
+      daytime_block_lights:
+        attrs.daytime_block_lights !== undefined ? Boolean(attrs.daytime_block_lights) : true,
+      daytime_active: Boolean(attrs.daytime_active ?? summaryAttrs.grid_outage_daytime_active),
+      sun_elevation: rawElev !== undefined && rawElev !== null ? Number(rawElev) : null,
+      daytime_min_sun_elevation: Number(attrs.daytime_min_sun_elevation ?? 5),
+      daytime_lux_threshold: Number(attrs.daytime_lux_threshold ?? 0),
+      daytime_excluded_lights: Array.isArray(attrs.daytime_excluded_lights)
+        ? attrs.daytime_excluded_lights
+        : [],
       extra_lights: Array.isArray(attrs.extra_lights) ? attrs.extra_lights : [],
       outside_lights: Array.isArray(attrs.outside_lights) ? attrs.outside_lights : [],
       excluded_lights: Array.isArray(attrs.excluded_lights) ? attrs.excluded_lights : [],
       monitored_indoor_count: Number(attrs.monitored_indoor_count ?? 0),
       outside_targets_count: Number(attrs.outside_targets_count ?? 0),
       clamped_lights_count: Number(attrs.clamped_lights_count ?? 0),
+      blocked_lights_count: Number(attrs.blocked_lights_count ?? 0),
       outside_suppressed: Boolean(
         attrs.outside_suppressed ?? summaryAttrs.grid_outage_outside_suppressed
       ),
@@ -4773,6 +4842,12 @@ class PassableLightingCard extends LitElement {
       outage_grid_entity: outage.grid_entity || "binary_sensor.power_grid_status",
       outage_max_brightness_pct: Number(outage.max_brightness_pct ?? 50),
       outage_allow_manual_override: Boolean(outage.allow_manual_override),
+      outage_daytime_block_lights: outage.daytime_block_lights !== false,
+      outage_daytime_min_sun_elevation: Number(outage.daytime_min_sun_elevation ?? 5),
+      outage_daytime_lux_threshold: Number(outage.daytime_lux_threshold ?? 0),
+      outage_daytime_excluded_lights: Array.isArray(outage.daytime_excluded_lights)
+        ? [...outage.daytime_excluded_lights]
+        : [],
       outage_extra_lights: Array.isArray(outage.extra_lights) ? [...outage.extra_lights] : [],
       outage_excluded_lights: Array.isArray(outage.excluded_lights) ? [...outage.excluded_lights] : [],
       outage_turn_off_outside_lights: outage.turn_off_outside_lights !== false,
@@ -4907,9 +4982,86 @@ class PassableLightingCard extends LitElement {
         </div>
 
         <div class="room-cfg-card">
-          <div class="room-cfg-card-title">💡 Battery Brightness Conservation</div>
+          <div class="room-cfg-card-title">☀️ Daytime Conservation</div>
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">Prevent Lights Turning On During Daytime</span>
+              <span class="room-cfg-help">Turns off and blocks non-excluded indoor lights during daylight outages (with 1° hysteresis).</span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.outage_daytime_block_lights ? "on" : ""}"
+              role="switch"
+              aria-checked="${Boolean(d.outage_daytime_block_lights)}"
+              @click=${() => {
+                this._fireHaptic("light");
+                this._setOutageDraftField("outage_daytime_block_lights", !d.outage_daytime_block_lights);
+              }}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+          ${d.outage_daytime_block_lights
+            ? html`
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Daylight Sun Elevation Threshold</span>
+                    <span class="room-cfg-val">
+                      ${d.outage_daytime_min_sun_elevation ?? 5}°${outage.sun_elevation !== null && outage.sun_elevation !== undefined
+                        ? ` (now ${outage.sun_elevation.toFixed(1)}°)`
+                        : ""}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="-6"
+                    max="25"
+                    step="1"
+                    .value=${String(d.outage_daytime_min_sun_elevation ?? 5)}
+                    @input=${(ev) => this._setOutageDraftField("outage_daytime_min_sun_elevation", Number(ev.target.value))}
+                  />
+                </div>
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Dark-Room Lux Fallback</span>
+                    <span class="room-cfg-val">
+                      ${Number(d.outage_daytime_lux_threshold ?? 0) === 0
+                        ? "Off (Sun Only)"
+                        : `${d.outage_daytime_lux_threshold} lx`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="0"
+                    max="150"
+                    step="5"
+                    .value=${String(d.outage_daytime_lux_threshold ?? 0)}
+                    @input=${(ev) => this._setOutageDraftField("outage_daytime_lux_threshold", Number(ev.target.value))}
+                  />
+                  <span class="room-cfg-help">
+                    When above 0 lx, rooms reading below this lux level fall back to the nighttime brightness cap.
+                  </span>
+                </div>
+                ${this._renderHolidayEntityPicker({
+                  pickerKey: "outage_daytime_excluded_lights",
+                  label: "Daytime-Allowed Lights / Groups (Windowless Rooms)",
+                  helpText: "Lights allowed to run at the nighttime brightness cap during daytime outages (e.g. basement or interior closets).",
+                  value: d.outage_daytime_excluded_lights || [],
+                  onChange: (val) => this._setOutageDraftField("outage_daytime_excluded_lights", val),
+                  domains: ["light"],
+                  multiple: true,
+                  placeholder: "Select windowless room lights...",
+                })}
+              `
+            : ""}
+        </div>
+
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">🌙 Nighttime Brightness Conservation</div>
           <span class="room-cfg-help">
-            Keeps room automation running during an outage while capping brightness to preserve battery power.
+            Keeps room automation running at night (or in daytime-allowed rooms) while capping brightness to preserve battery power.
           </span>
           <div class="room-cfg-field">
             <div class="room-cfg-slider-head">
@@ -5024,11 +5176,17 @@ class PassableLightingCard extends LitElement {
 
     const outage = this._getGridOutageState();
     const outageBadgeLabel = outage.active
-      ? `Active · Max ${outage.max_brightness_pct}%`
+      ? outage.daytime_active
+        ? "Daytime · Lights Off"
+        : `Night · Max ${outage.max_brightness_pct}%`
       : outage.enabled
-        ? `Armed · Max ${outage.max_brightness_pct}%`
+        ? `Armed · ${outage.daytime_block_lights ? "Day Off / " : ""}Max ${outage.max_brightness_pct}%`
         : "Off";
-    const outageSub = `${outage.allow_manual_override ? "Manual override allowed" : "Strict cap"} · ${
+    const elevNote =
+      outage.sun_elevation !== null && outage.sun_elevation !== undefined
+        ? `Sun ${outage.sun_elevation.toFixed(1)}° · `
+        : "";
+    const outageSub = `${elevNote}${outage.allow_manual_override ? "Manual override allowed" : "Strict enforcement"} · ${
       outage.turn_off_outside_lights ? "Outside lights off" : "Outside lights on"
     }`;
 

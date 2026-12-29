@@ -12,9 +12,14 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 
 from .const import (
     CONF_LIGHT_ENTITY,
+    CONF_LUX_SENSOR,
     CONF_NOTIFICATION_LIGHT_ENABLED,
     CONF_NOTIFICATION_LIGHT_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+    CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
+    CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
     CONF_OUTAGE_ENABLED,
     CONF_OUTAGE_EXCLUDED_LIGHTS,
     CONF_OUTAGE_EXTRA_LIGHTS,
@@ -24,6 +29,10 @@ from .const import (
     CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_SECONDARY_LIGHTS,
     DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    DEFAULT_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+    DEFAULT_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+    DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD,
+    DEFAULT_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
     DEFAULT_OUTAGE_ENABLED,
     DEFAULT_OUTAGE_EXCLUDED_LIGHTS,
     DEFAULT_OUTAGE_EXTRA_LIGHTS,
@@ -34,6 +43,7 @@ from .const import (
     DEFAULT_SECONDARY_LIGHTS,
     OUTAGE_CLAMP_DEBOUNCE_SEC,
     OUTAGE_CLAMP_TOLERANCE_PCT,
+    OUTAGE_DAYTIME_HYSTERESIS_DEG,
     OUTAGE_OFFLINE_STATES,
     OUTAGE_RESTORE_SETTLE_SEC,
 )
@@ -133,11 +143,14 @@ class GridOutageCoordinator:
         self._options: Dict[str, Any] = dict(options or {})
 
         self._is_outage_active: bool = False
+        self._is_daytime_latched: bool = False
         self._grid_restored_at: float = 0.0
         self._clamped_lights: Set[str] = set()
+        self._blocked_lights: Set[str] = set()
 
         self._grid_unsub: Optional[CALLBACK_TYPE] = None
         self._light_watch_unsub: Optional[CALLBACK_TYPE] = None
+        self._sun_unsub: Optional[CALLBACK_TYPE] = None
         self._started_unsub: Optional[CALLBACK_TYPE] = None
         self._clamp_timers: Dict[str, CALLBACK_TYPE] = {}
 
@@ -210,6 +223,75 @@ class GridOutageCoordinator:
         )
 
     @property
+    def daytime_block_lights(self) -> bool:
+        """Return True when indoor lights should be prevented from turning on during daylight outages."""
+        return bool(
+            self._options.get(
+                CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS, DEFAULT_OUTAGE_DAYTIME_BLOCK_LIGHTS
+            )
+        )
+
+    @property
+    def daytime_min_sun_elevation(self) -> float:
+        """Return minimum sun elevation (°) treated as sufficient daylight (-6..25)."""
+        raw = self._options.get(
+            CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION, DEFAULT_OUTAGE_DAYTIME_MIN_SUN_ELEVATION
+        )
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_DAYTIME_MIN_SUN_ELEVATION
+        return max(-6.0, min(25.0, round(val, 1)))
+
+    @property
+    def daytime_lux_threshold(self) -> int:
+        """Return optional dark-room lux fallback threshold (0 = sun only, 1..150 lx)."""
+        raw = self._options.get(
+            CONF_OUTAGE_DAYTIME_LUX_THRESHOLD, DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD
+        )
+        try:
+            val = int(round(float(raw)))
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD
+        return max(0, min(150, val))
+
+    @property
+    def daytime_excluded_lights(self) -> List[str]:
+        """Return lights/groups exempt from daytime shutoff (still capped at nighttime max)."""
+        return _clean_entity_list(
+            self._options.get(
+                CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS, DEFAULT_OUTAGE_DAYTIME_EXCLUDED_LIGHTS
+            )
+        )
+
+    @property
+    def sun_elevation(self) -> Optional[float]:
+        """Return current sun.sun elevation in degrees, or None if unavailable."""
+        sun_st = self.hass.states.get("sun.sun")
+        if not sun_st:
+            return None
+        attrs = getattr(sun_st, "attributes", None) or {}
+        raw = attrs.get("elevation")
+        if raw is None:
+            return None
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def is_daytime_block_active(self) -> bool:
+        """Return True when outage conservation is actively in daytime-blocking mode."""
+        return self.is_active and self.daytime_block_lights and self._is_daytime_latched
+
+    @property
+    def phase(self) -> str:
+        """Return current outage conservation phase."""
+        if not self.is_active:
+            return "inactive"
+        return "daytime_block" if self.is_daytime_block_active else "nighttime_cap"
+
+    @property
     def grid_state_str(self) -> str:
         """Return current raw state string of the configured grid entity."""
         ent = self.grid_entity
@@ -264,6 +346,70 @@ class GridOutageCoordinator:
     def resolve_excluded_leaf_lights(self) -> Set[str]:
         """Return expanded set of leaf light entities excluded from outage conservation."""
         return set(self._expand_entities(self.excluded_lights))
+
+    def resolve_daytime_excluded_leaf_lights(self) -> Set[str]:
+        """Return expanded set of leaf lights allowed at the nighttime cap during daytime outages."""
+        return set(self._expand_entities(self.daytime_excluded_lights))
+
+    def _evaluate_daytime_state(self, *, reset: bool = False) -> bool:
+        """Update and return latched daylight state using hysteresis to prevent chatter."""
+        if not self.daytime_block_lights:
+            self._is_daytime_latched = False
+            return False
+        elev = self.sun_elevation
+        if elev is None:
+            self._is_daytime_latched = False
+            return False
+        thresh = self.daytime_min_sun_elevation
+        if reset or not self._is_daytime_latched:
+            self._is_daytime_latched = elev >= thresh
+        else:
+            self._is_daytime_latched = elev >= (thresh - OUTAGE_DAYTIME_HYSTERESIS_DEG)
+        return self._is_daytime_latched
+
+    def _get_room_lux_for_light(self, light_id: str) -> Optional[float]:
+        """Return smoothed ambient lux for the room owning light_id, if available."""
+        ctrl = self._find_room_controller_for_light(light_id)
+        if not ctrl:
+            return None
+        lux_sensor = ctrl.entry_data.get(CONF_LUX_SENSOR)
+        if not lux_sensor:
+            return None
+        try:
+            return self.engine.get_smoothed_lux_optional(ctrl.room_id, lux_sensor)
+        except Exception:
+            return None
+
+    def is_leaf_daytime_blocked(
+        self, leaf_id: str, room_lux: Optional[float] = None
+    ) -> bool:
+        """Return True if a single leaf light should be blocked OFF during daytime outage."""
+        if not self.is_daytime_block_active or not leaf_id:
+            return False
+        if leaf_id in self.resolve_excluded_leaf_lights():
+            return False
+        if leaf_id in self.resolve_daytime_excluded_leaf_lights():
+            return False
+        lux_thresh = self.daytime_lux_threshold
+        if lux_thresh > 0:
+            lux_val = room_lux if room_lux is not None else self._get_room_lux_for_light(leaf_id)
+            if lux_val is not None and lux_val < float(lux_thresh):
+                return False
+        return True
+
+    def is_entity_daytime_blocked(
+        self,
+        entity_id: Union[str, List[str]],
+        room_lux: Optional[float] = None,
+    ) -> bool:
+        """Return True if all leaf lights represented by entity_id are daytime-blocked."""
+        if not self.is_daytime_block_active:
+            return False
+        raw_list = [entity_id] if isinstance(entity_id, str) else list(entity_id)
+        leaves = self._expand_entities(_clean_entity_list(raw_list))
+        if not leaves:
+            return False
+        return all(self.is_leaf_daytime_blocked(leaf, room_lux=room_lux) for leaf in leaves)
 
     def resolve_outside_leaf_lights(self) -> List[str]:
         """Return expanded list of outside, exterior, and holiday lights to shut off."""
@@ -443,10 +589,60 @@ class GridOutageCoordinator:
         elif self.enabled and self.is_grid_offline and not self._is_outage_active:
             await self._async_on_outage_started(initial=True)
 
+    def _bind_sun_listener(self) -> None:
+        """Subscribe to sun.sun changes while an outage and daytime blocking are active."""
+        if self._sun_unsub:
+            try:
+                self._sun_unsub()
+            except Exception:
+                pass
+            self._sun_unsub = None
+
+        if not (self.is_active and self.daytime_block_lights):
+            return
+        self._sun_unsub = async_track_state_change_event(
+            self.hass, ["sun.sun"], self._on_sun_state_change
+        )
+
+    @callback
+    def _on_sun_state_change(self, evt: Event) -> None:
+        """Transition between daytime blocking and nighttime capping as sun elevation changes."""
+        if not self.is_active or not self.daytime_block_lights:
+            return
+        was_day = self._is_daytime_latched
+        now_day = self._evaluate_daytime_state(reset=False)
+        if now_day != was_day:
+            self.hass.async_create_task(self._async_handle_daytime_transition(now_day))
+
+    async def _async_handle_daytime_transition(self, now_daytime: bool) -> None:
+        """Enforce daytime shutoff on sunrise or lift block back to nighttime cap on sunset."""
+        elev = self.sun_elevation
+        if now_daytime:
+            _LOGGER.info(
+                "GridOutage: Daylight threshold reached (elev=%s° >= %.1f°); blocking indoor lights.",
+                f"{elev:.1f}" if elev is not None else "unknown",
+                self.daytime_min_sun_elevation,
+            )
+            await self._async_enforce_outage_conservation(
+                reason="grid_outage_daytime_started"
+            )
+        else:
+            _LOGGER.info(
+                "GridOutage: Daylight ended (elev=%s°); transitioning to nighttime brightness cap (%d%%).",
+                f"{elev:.1f}" if elev is not None else "unknown",
+                self.max_brightness_pct,
+            )
+            self._blocked_lights.clear()
+            for ctrl in self.engine.controllers.values():
+                if ctrl.is_enabled:
+                    ctrl.schedule_evaluation("grid_outage_daytime_ended", delay_sec=0.5)
+        self._notify_state()
+
     async def async_update_options(self, options: Dict[str, Any]) -> None:
         """Merge updated outage options and reconcile live state immediately."""
         prev_grid_entity = self.grid_entity
         was_active = self.is_active
+        was_daytime = self.is_daytime_block_active
         was_outside_shutoff = self.is_outside_shutoff_active
 
         self._options.update(options)
@@ -460,6 +656,11 @@ class GridOutageCoordinator:
 
         if now_active:
             self._is_outage_active = True
+            self._evaluate_daytime_state(reset=True)
+            self._bind_sun_listener()
+            now_daytime = self.is_daytime_block_active
+            if was_daytime and not now_daytime:
+                self._blocked_lights.clear()
             self._refresh_indoor_light_watchers()
             if was_outside_shutoff and not now_outside_shutoff:
                 holiday_coord = getattr(self.engine, "holiday_lighting", None)
@@ -475,6 +676,9 @@ class GridOutageCoordinator:
             )
         else:
             self._is_outage_active = False
+            self._is_daytime_latched = False
+            self._blocked_lights.clear()
+            self._bind_sun_listener()
             self._refresh_indoor_light_watchers()
             self._notify_state()
 
@@ -515,13 +719,17 @@ class GridOutageCoordinator:
         """Transition into active grid outage energy conservation mode."""
         self._is_outage_active = True
         self._grid_restored_at = 0.0
+        self._evaluate_daytime_state(reset=True)
+        self._bind_sun_listener()
         _LOGGER.info(
-            "GridOutage: Grid outage %s (entity=%s, cap=%d%%, allow_manual=%s, outside_off=%s).",
+            "GridOutage: Grid outage %s (entity=%s, phase=%s, cap=%d%%, allow_manual=%s, outside_off=%s, day_block=%s).",
             "detected on startup" if initial else "started",
             self.grid_entity,
+            self.phase,
             self.max_brightness_pct,
             self.allow_manual_override,
             self.turn_off_outside_lights,
+            self.daytime_block_lights,
         )
         self._refresh_indoor_light_watchers()
         await self._async_enforce_outage_conservation(reason="grid_outage_started")
@@ -530,17 +738,20 @@ class GridOutageCoordinator:
     async def _async_enforce_outage_conservation(
         self, reason: str = "grid_outage_started"
     ) -> None:
-        """Immediately cap ON indoor lights and shut off outside/holiday lights."""
+        """Immediately turn off daytime-blocked lights or cap nighttime indoor lights, and shut off outside lights."""
         cap = self.max_brightness_pct
 
-        # 1. Immediately dim any ON dimmable indoor lights above the cap
+        # 1. Immediately block (daytime) or dim (nighttime / daytime-excluded) ON indoor leaf lights
         for leaf_id in self.resolve_monitored_indoor_leaf_lights():
             st = self.hass.states.get(leaf_id)
-            if _is_light_group_state(st):
+            if not st or st.state != "on" or _is_light_group_state(st):
                 continue
-            live_pct = _state_brightness_pct(st)
-            if live_pct is not None and live_pct > (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
-                await self._async_clamp_light(leaf_id, immediate=True)
+            if self.is_leaf_daytime_blocked(leaf_id):
+                await self._async_block_daytime_light(leaf_id, immediate=True)
+            else:
+                live_pct = _state_brightness_pct(st)
+                if live_pct is not None and live_pct > (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
+                    await self._async_clamp_light(leaf_id, immediate=True)
 
         # 2. Shut off exterior/holiday lights, decorations, and extra outside lights
         if self.turn_off_outside_lights:
@@ -629,14 +840,12 @@ class GridOutageCoordinator:
 
         if _is_light_group_state(new_st):
             # A light group finished loading after startup; switch watchers to leaf bulbs
-            # and evaluate only already-ON leaf lights (never call turn_on on a group).
+            # and evaluate only already-ON leaf lights (never call turn_on/turn_off on a group).
             self._refresh_indoor_light_watchers()
             group_is_initial = bool(
                 old_st is None
                 or str(old_st.state).lower() in ("unavailable", "unknown", "none")
             )
-            if self.allow_manual_override and not group_is_initial:
-                return
             cap = self.max_brightness_pct
             for leaf_id in self._expand_entities([entity_id]):
                 if leaf_id == entity_id or self.is_entity_excluded(leaf_id):
@@ -644,8 +853,17 @@ class GridOutageCoordinator:
                 leaf_st = self.hass.states.get(leaf_id)
                 if not leaf_st or leaf_st.state != "on" or _is_light_group_state(leaf_st):
                     continue
+                day_blocked = self.is_leaf_daytime_blocked(leaf_id)
                 leaf_pct = _state_brightness_pct(leaf_st)
-                if leaf_pct is None or leaf_pct <= (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
+                should_block_off = day_blocked and (
+                    not self.allow_manual_override or group_is_initial
+                )
+                should_clamp = (
+                    leaf_pct is not None
+                    and leaf_pct > (cap + OUTAGE_CLAMP_TOLERANCE_PCT)
+                    and (not self.allow_manual_override or group_is_initial or day_blocked)
+                )
+                if not should_block_off and not should_clamp:
                     continue
                 prev_cancel = self._clamp_timers.pop(leaf_id, None)
                 if prev_cancel:
@@ -655,24 +873,77 @@ class GridOutageCoordinator:
                         pass
 
                 @callback
-                def _leaf_clamp_fired(
+                def _leaf_action_fired(
                     _now: Any,
                     target_id: str = leaf_id,
                     force_reconnect: bool = group_is_initial,
+                    block_off: bool = should_block_off,
                 ) -> None:
                     self._clamp_timers.pop(target_id, None)
-                    self.hass.async_create_task(
-                        self._async_clamp_light(target_id, immediate=force_reconnect)
-                    )
+                    if block_off:
+                        self.hass.async_create_task(
+                            self._async_block_daytime_light(target_id, immediate=force_reconnect)
+                        )
+                    else:
+                        self.hass.async_create_task(
+                            self._async_clamp_light(target_id, immediate=True)
+                        )
 
                 self._clamp_timers[leaf_id] = async_call_later(
-                    self.hass, OUTAGE_CLAMP_DEBOUNCE_SEC, _leaf_clamp_fired
+                    self.hass, OUTAGE_CLAMP_DEBOUNCE_SEC, _leaf_action_fired
                 )
             return
 
         is_reconnect = bool(
             old_st is not None and str(old_st.state).lower() in ("unavailable", "unknown")
         )
+        day_blocked = self.is_leaf_daytime_blocked(entity_id)
+        if day_blocked:
+            if not self.allow_manual_override or is_reconnect:
+                prev_cancel = self._clamp_timers.pop(entity_id, None)
+                if prev_cancel:
+                    try:
+                        prev_cancel()
+                    except Exception:
+                        pass
+
+                @callback
+                def _block_fired(
+                    _now: Any, target_id: str = entity_id, force_reconnect: bool = is_reconnect
+                ) -> None:
+                    self._clamp_timers.pop(target_id, None)
+                    self.hass.async_create_task(
+                        self._async_block_daytime_light(target_id, immediate=force_reconnect)
+                    )
+
+                self._clamp_timers[entity_id] = async_call_later(
+                    self.hass, OUTAGE_CLAMP_DEBOUNCE_SEC, _block_fired
+                )
+                return
+            # Hybrid mode manual daytime turn-on: allow ON, but still clamp brightness to cap
+            live_pct = _state_brightness_pct(new_st)
+            cap = self.max_brightness_pct
+            if live_pct is None or live_pct <= (cap + OUTAGE_CLAMP_TOLERANCE_PCT):
+                return
+            prev_cancel = self._clamp_timers.pop(entity_id, None)
+            if prev_cancel:
+                try:
+                    prev_cancel()
+                except Exception:
+                    pass
+
+            @callback
+            def _hybrid_day_clamp_fired(_now: Any, target_id: str = entity_id) -> None:
+                self._clamp_timers.pop(target_id, None)
+                self.hass.async_create_task(
+                    self._async_clamp_light(target_id, immediate=True)
+                )
+
+            self._clamp_timers[entity_id] = async_call_later(
+                self.hass, OUTAGE_CLAMP_DEBOUNCE_SEC, _hybrid_day_clamp_fired
+            )
+            return
+
         if self.allow_manual_override and not is_reconnect:
             return
 
@@ -761,11 +1032,81 @@ class GridOutageCoordinator:
         except Exception as err:
             _LOGGER.warning("GridOutage: Failed to clamp '%s' to %d%%: %s", entity_id, cap, err)
 
+    async def _async_block_daytime_light(
+        self, entity_id: str, immediate: bool = False
+    ) -> None:
+        """Turn off a daytime-blocked indoor leaf light during a grid outage."""
+        if not self.is_daytime_block_active:
+            return
+        if not immediate and self.allow_manual_override:
+            return
+        if self.is_entity_excluded(entity_id):
+            return
+
+        st = self.hass.states.get(entity_id)
+        if not st or st.state != "on":
+            return
+
+        if _is_light_group_state(st):
+            _LOGGER.debug(
+                "GridOutage: Refusing to call light.turn_off directly on group '%s'; expanding to daytime-blocked ON leaves.",
+                entity_id,
+            )
+            self._refresh_indoor_light_watchers()
+            for leaf_id in self._expand_entities([entity_id]):
+                if leaf_id == entity_id or self.is_entity_excluded(leaf_id):
+                    continue
+                leaf_st = self.hass.states.get(leaf_id)
+                if (
+                    leaf_st
+                    and leaf_st.state == "on"
+                    and not _is_light_group_state(leaf_st)
+                    and self.is_leaf_daytime_blocked(leaf_id)
+                ):
+                    await self._async_block_daytime_light(leaf_id, immediate=immediate)
+            return
+
+        if not self.is_leaf_daytime_blocked(entity_id):
+            return
+
+        ctx = Context()
+        self.engine.register_engine_context(ctx.id, 30.0)
+
+        ctrl = self._find_room_controller_for_light(entity_id)
+        if ctrl:
+            start_pct = _state_brightness_pct(st) or 0
+            self.engine.set_echo_guard(ctrl.room_id, 0, start_pct, 1.0)
+            if not self.engine.is_manual_override_active(ctrl.room_id):
+                self.engine._last_engine_target[ctrl.room_id] = 0
+                self.engine._last_engine_command[ctrl.room_id] = time.time()
+
+        try:
+            await self.hass.services.async_call(
+                "light",
+                "turn_off",
+                {ATTR_ENTITY_ID: entity_id},
+                context=ctx,
+            )
+            self._blocked_lights.add(entity_id)
+            _LOGGER.info(
+                "GridOutage: Turned off '%s' during daytime outage conservation.",
+                entity_id,
+            )
+        except Exception as err:
+            _LOGGER.warning(
+                "GridOutage: Failed to turn off daytime-blocked light '%s': %s",
+                entity_id,
+                err,
+            )
+
     async def _async_on_outage_ended(self, reason: str = "grid_restored") -> None:
         """Exit outage conservation mode and resume normal lighting schedules."""
         self._is_outage_active = False
+        self._is_daytime_latched = False
         self._cancel_clamp_timers()
         self._clamped_lights.clear()
+        self._blocked_lights.clear()
+        self._bind_sun_listener()
         self._refresh_indoor_light_watchers()
 
         if reason == "grid_restored":
@@ -789,23 +1130,37 @@ class GridOutageCoordinator:
         return {
             "enabled": self.enabled,
             "active": self.is_active,
+            "phase": self.phase,
             "grid_entity": self.grid_entity,
             "grid_state": self.grid_state_str,
             "max_brightness_pct": self.max_brightness_pct,
             "allow_manual_override": self.allow_manual_override,
             "turn_off_outside_lights": self.turn_off_outside_lights,
+            "daytime_block_lights": self.daytime_block_lights,
+            "daytime_active": self.is_daytime_block_active,
+            "sun_elevation": round(self.sun_elevation, 1) if self.sun_elevation is not None else None,
+            "daytime_min_sun_elevation": self.daytime_min_sun_elevation,
+            "daytime_lux_threshold": self.daytime_lux_threshold,
+            "daytime_excluded_lights": self.daytime_excluded_lights,
             "extra_lights": self.extra_lights,
             "outside_lights": self.outside_lights,
             "excluded_lights": self.excluded_lights,
             "monitored_indoor_count": len(self.resolve_monitored_indoor_leaf_lights()),
             "outside_targets_count": len(self.resolve_outside_leaf_lights()),
             "clamped_lights_count": len(self._clamped_lights),
+            "blocked_lights_count": len(self._blocked_lights),
             "outside_suppressed": self.is_outside_shutoff_active,
         }
 
     def stop(self) -> None:
         """Cancel all timers and unsubscribe all listeners."""
         self._cancel_clamp_timers()
+        if self._sun_unsub:
+            try:
+                self._sun_unsub()
+            except Exception:
+                pass
+            self._sun_unsub = None
         if self._grid_unsub:
             try:
                 self._grid_unsub()

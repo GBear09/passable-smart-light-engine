@@ -72,6 +72,10 @@ from .const import (
     CONF_NOTIFICATION_SUPPRESSION_ENTITIES,
     CONF_NOTIFICATION_TRIGGER_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+    CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
+    CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
     CONF_OUTAGE_ENABLED,
     CONF_OUTAGE_EXCLUDED_LIGHTS,
     CONF_OUTAGE_EXTRA_LIGHTS,
@@ -141,6 +145,10 @@ from .const import (
     DEFAULT_NOTIFICATION_LIGHT_ENABLED,
     DEFAULT_NOTIFICATION_PRESENCE_GATED,
     DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    DEFAULT_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+    DEFAULT_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+    DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD,
+    DEFAULT_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
     DEFAULT_OUTAGE_ENABLED,
     DEFAULT_OUTAGE_EXCLUDED_LIGHTS,
     DEFAULT_OUTAGE_EXTRA_LIGHTS,
@@ -1755,6 +1763,54 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
                     description={
                         "suggested_value": d.get(
                             CONF_OUTAGE_EXCLUDED_LIGHTS, DEFAULT_OUTAGE_EXCLUDED_LIGHTS
+                        )
+                    },
+                ): OptionalEntitySelector(
+                    selector.EntitySelectorConfig(domain="light", multiple=True)
+                ),
+                vol.Required(
+                    CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+                    default=d.get(
+                        CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+                        DEFAULT_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Required(
+                    CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
+                    default=d.get(
+                        CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
+                        DEFAULT_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=-6,
+                        max=25,
+                        step=1,
+                        unit_of_measurement="°",
+                        mode=selector.NumberSelectorMode.SLIDER,
+                    )
+                ),
+                vol.Required(
+                    CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
+                    default=d.get(
+                        CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
+                        DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD,
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=150,
+                        step=5,
+                        unit_of_measurement="lx",
+                        mode=selector.NumberSelectorMode.SLIDER,
+                    )
+                ),
+                vol.Optional(
+                    CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+                    description={
+                        "suggested_value": d.get(
+                            CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+                            DEFAULT_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
                         )
                     },
                 ): OptionalEntitySelector(

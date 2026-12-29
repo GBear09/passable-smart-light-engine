@@ -85,6 +85,10 @@ from .const import (
     CONF_NOTIFICATION_SUPPRESSION_ENTITIES,
     CONF_NOTIFICATION_TRIGGER_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+    CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
+    CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
+    CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION,
     CONF_OUTAGE_ENABLED,
     CONF_OUTAGE_EXCLUDED_LIGHTS,
     CONF_OUTAGE_EXTRA_LIGHTS,
@@ -2023,6 +2027,7 @@ async def ws_update_outage_settings(
         CONF_OUTAGE_ENABLED,
         CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
         CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
+        CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
     ):
         if b_key in raw:
             updates[b_key] = bool(raw[b_key])
@@ -2043,10 +2048,37 @@ async def ws_update_outage_settings(
             )
             return
 
+    if CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION in raw:
+        try:
+            updates[CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION] = max(
+                -6.0, min(25.0, round(float(raw[CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION]), 1))
+            )
+        except (TypeError, ValueError):
+            connection.send_error(
+                msg["id"],
+                "invalid_format",
+                "outage_daytime_min_sun_elevation must be a number between -6 and 25.",
+            )
+            return
+
+    if CONF_OUTAGE_DAYTIME_LUX_THRESHOLD in raw:
+        try:
+            updates[CONF_OUTAGE_DAYTIME_LUX_THRESHOLD] = max(
+                0, min(150, int(round(float(raw[CONF_OUTAGE_DAYTIME_LUX_THRESHOLD]))))
+            )
+        except (TypeError, ValueError):
+            connection.send_error(
+                msg["id"],
+                "invalid_format",
+                "outage_daytime_lux_threshold must be a number between 0 and 150.",
+            )
+            return
+
     for l_key in (
         CONF_OUTAGE_EXTRA_LIGHTS,
         CONF_OUTAGE_EXCLUDED_LIGHTS,
         CONF_OUTAGE_OUTSIDE_LIGHTS,
+        CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
     ):
         if l_key in raw:
             updates[l_key] = _clean_list(raw[l_key])

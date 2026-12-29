@@ -742,6 +742,13 @@ class PresenceSimulationCoordinator:
                     )
                     return
 
+            if self.engine.is_outage_daytime_blocked(event.entity_id):
+                _LOGGER.debug(
+                    "PresenceSimulation: Skipping indoor light '%s' during daytime grid outage conservation.",
+                    event.entity_id,
+                )
+                return
+
             self._active_simulated_lights.add(event.entity_id)
 
             # Check if this entity has a room controller for circadian warmth
