@@ -390,7 +390,7 @@ async def async_setup(hass: HomeAssistant, config: Dict[str, Any]) -> bool:
                 if h["name"].lower() == h_name.lower() or h["id"].lower() == h_name.lower():
                     holiday_obj = h
                     break
-        await holiday_coordinator.async_turn_on_holiday_lighting(preview_holiday=holiday_obj)
+        await holiday_coordinator.async_turn_on_holiday_lighting(preview_holiday=holiday_obj, is_preview=False)
 
     hass.services.async_register(
         DOMAIN, SERVICE_APPLY_HOLIDAY_LIGHTING, _async_handle_apply_holiday, schema=APPLY_HOLIDAY_SCHEMA

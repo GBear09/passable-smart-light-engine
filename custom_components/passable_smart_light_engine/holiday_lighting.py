@@ -1858,10 +1858,16 @@ class HolidayLightingCoordinator:
         self._update_entities()
 
 
-    async def async_turn_on_holiday_lighting(self, preview_holiday: Optional[Dict[str, Any]] = None) -> None:
+    async def async_turn_on_holiday_lighting(
+        self,
+        preview_holiday: Optional[Dict[str, Any]] = None,
+        *,
+        is_preview: Optional[bool] = None,
+    ) -> None:
         """Actuate lights and decorations for the active or preview holiday with per-light override support."""
+        treat_as_preview = (preview_holiday is not None) if is_preview is None else bool(is_preview)
         if (
-            preview_holiday is None
+            not treat_as_preview
             and self.engine
             and getattr(self.engine, "is_outage_outside_shutoff_active", False)
         ):
@@ -1902,7 +1908,14 @@ class HolidayLightingCoordinator:
         )
 
         activated_scenes: Set[str] = set()
-        if preview_holiday is None:
+        if not treat_as_preview:
+            if self._preview_unsub:
+                try:
+                    self._preview_unsub()
+                except Exception:
+                    pass
+                self._preview_unsub = None
+            self._preview_holiday = None
             self._clear_wled_auto_heal_state()
 
         for light_id in ordered_lights:
@@ -1932,7 +1945,7 @@ class HolidayLightingCoordinator:
                         {ATTR_ENTITY_ID: light_id},
                         context=ctx,
                     )
-                    if preview_holiday is None:
+                    if not treat_as_preview:
                         self._record_wled_targets_for_light(light_id, LIGHT_MODE_OFF, eff_cfg, brightness_pct)
                 except Exception as err:
                     _LOGGER.warning("PassableSmartLighting: Failed to turn off overridden light '%s': %s", light_id, err)
@@ -2064,7 +2077,7 @@ class HolidayLightingCoordinator:
                 except Exception as err:
                     _LOGGER.error("PassableSmartLighting: Failed to turn on light '%s': %s", light_id, err)
 
-            if preview_holiday is None and applied_mode is not None:
+            if not treat_as_preview and applied_mode is not None:
                 self._record_wled_targets_for_light(light_id, applied_mode, applied_cfg, brightness_pct)
 
         # Actuate decoration plugs if enabled
@@ -2075,7 +2088,7 @@ class HolidayLightingCoordinator:
         self._is_holiday_active = True
         self._is_baseline_active = False
         self._is_active = True
-        if preview_holiday is None:
+        if not treat_as_preview:
             self._refresh_wled_watchers()
         self._update_entities()
 
@@ -2162,15 +2175,51 @@ class HolidayLightingCoordinator:
 
         _LOGGER.info("PassableSmartLighting: Previewing holiday '%s' for %ds.", holiday["name"], duration_sec)
         self._preview_holiday = holiday
-        await self.async_turn_on_holiday_lighting(preview_holiday=holiday)
+        await self.async_turn_on_holiday_lighting(preview_holiday=holiday, is_preview=True)
 
         @callback
         def _revert(_now: Any) -> None:
             self._preview_unsub = None
             self._preview_holiday = None
+            self._is_holiday_active = False
+            self._is_baseline_active = False
             self.hass.async_create_task(self._async_evaluate_schedule_trigger())
 
         self._preview_unsub = async_call_later(self.hass, max(5, duration_sec), _revert)
+
+    async def async_refresh_after_catalog_change(
+        self, changed_holiday_id: Optional[str] = None
+    ) -> None:
+        """Re-evaluate active holiday after catalog edits and re-actuate if the active look changed."""
+        prev_active_id = (
+            self._active_holiday.get("id")
+            if isinstance(self._active_holiday, dict)
+            else None
+        )
+        self._active_holiday = self.evaluate_active_holiday()
+        new_active_id = (
+            self._active_holiday.get("id")
+            if isinstance(self._active_holiday, dict)
+            else None
+        )
+
+        affects_active = (
+            changed_holiday_id is None
+            or changed_holiday_id == prev_active_id
+            or changed_holiday_id == new_active_id
+            or prev_active_id != new_active_id
+        )
+        was_holiday = self._is_holiday_active
+        was_baseline = self._is_baseline_active
+        if affects_active:
+            if was_holiday:
+                self._is_holiday_active = False
+            if was_baseline and new_active_id is not None:
+                self._is_baseline_active = False
+
+        await self._async_evaluate_schedule_trigger()
+        if not (was_holiday or was_baseline):
+            self._update_entities()
 
     def get_legacy_sensor_attributes(self) -> Dict[str, Any]:
         """Generate attributes matching the legacy template sensor for 100% backward compatibility."""

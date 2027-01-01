@@ -2,6 +2,17 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.24.1] - 2026-12-31
+
+### Fixed
+- **WLED Auto-Heal Stale-Target Bug on Active Holiday Save/Apply**:
+  - Updated `HolidayLightingCoordinator.async_turn_on_holiday_lighting()` with an explicit `is_preview` flag so permanent applies from `passable_smart_light_engine/apply_holiday` and `passable_smart_light_engine.apply_holiday_lighting` cancel any running temporary preview, clear stale `_wled_expected_targets`, and record the newly applied WLED state as the Auto-Heal target (instead of treating explicit `holiday_id` / `holiday_name` applies as previews and snapping back to the previous effect).
+  - Added `HolidayLightingCoordinator.async_refresh_after_catalog_change()` and wired `ws_save_holiday`, `ws_delete_holiday`, and Config Flow save/delete/reset handlers to re-actuate immediately when the active holiday changes (or reverts to baseline when deleted/disabled), while leaving unrelated holiday edits untouched.
+  - Updated `async_preview_holiday()` revert callback to clear `_is_holiday_active` / `_is_baseline_active` before re-evaluating the schedule so ending a preview reliably restores the scheduled holiday or baseline look.
+
+### Added
+- **Calm, Flicker-Free New Year's Eve WLED Themes**: Added 4 smooth NYE themes (`NYE Festive Aurora`, `Champagne Gold & Midnight Waves`, `Soft Champagne Starlight`, and `Pure Gold & Warm White Glide`) to `WLED_HOLIDAY_THEMES` and the bundled card fallback list (and added `Flow` to `CURATED_WLED_EFFECTS`) alongside the existing fireworks/glitter/sparkle options.
+
 ## [2.24.0] - 2026-12-29
 
 ### Added

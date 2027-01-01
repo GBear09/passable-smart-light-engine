@@ -2355,8 +2355,14 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
 
         if user_input is not None:
             if user_input.get("delete_holiday") and not is_new:
-                holiday_store.delete_holiday(self._selected_holiday_id)
+                deleted_id = self._selected_holiday_id
+                holiday_store.delete_holiday(deleted_id)
                 await holiday_store.async_save()
+                coordinator = self.hass.data.get(DOMAIN, {}).get("holiday_coordinator")
+                if coordinator:
+                    self.hass.async_create_task(
+                        coordinator.async_refresh_after_catalog_change(changed_holiday_id=deleted_id)
+                    )
                 return self.async_create_entry(title="", data={})
 
             s_date_raw = str(user_input.get("start_date", "10-01")).strip()
@@ -2676,8 +2682,9 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
 
         coordinator = self.hass.data.get(DOMAIN, {}).get("holiday_coordinator")
         if coordinator:
-            coordinator._active_holiday = coordinator.evaluate_active_holiday()
-            self.hass.async_create_task(coordinator._async_evaluate_schedule_trigger())
+            self.hass.async_create_task(
+                coordinator.async_refresh_after_catalog_change(changed_holiday_id=h_id)
+            )
 
         return self.async_create_entry(title="", data={})
 
@@ -2693,6 +2700,9 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
             if user_input.get("confirm_reset"):
                 holiday_store.reset_defaults()
                 await holiday_store.async_save()
+                coordinator = self.hass.data.get(DOMAIN, {}).get("holiday_coordinator")
+                if coordinator:
+                    self.hass.async_create_task(coordinator.async_refresh_after_catalog_change())
                 _LOGGER.info("PassableSmartLighting: Reset holiday catalog to factory defaults.")
             return self.async_create_entry(title="", data={})
 

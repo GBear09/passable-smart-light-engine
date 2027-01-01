@@ -1488,7 +1488,7 @@ async def ws_apply_holiday(
             )
             return
 
-    await holiday_coord.async_turn_on_holiday_lighting(preview_holiday=holiday_obj)
+    await holiday_coord.async_turn_on_holiday_lighting(preview_holiday=holiday_obj, is_preview=False)
     connection.send_result(
         msg["id"],
         {
@@ -1727,8 +1727,7 @@ async def ws_save_holiday(
     await holiday_store.async_save()
 
     if holiday_coord:
-        holiday_coord._active_holiday = holiday_coord.evaluate_active_holiday()
-        hass.async_create_task(holiday_coord._async_evaluate_schedule_trigger())
+        await holiday_coord.async_refresh_after_catalog_change(changed_holiday_id=h_id)
 
     connection.send_result(msg["id"], {"success": True, "holiday_id": h_id})
 
@@ -1762,8 +1761,7 @@ async def ws_delete_holiday(
     await holiday_store.async_save()
 
     if holiday_coord:
-        holiday_coord._active_holiday = holiday_coord.evaluate_active_holiday()
-        hass.async_create_task(holiday_coord._async_evaluate_schedule_trigger())
+        await holiday_coord.async_refresh_after_catalog_change(changed_holiday_id=holiday_id)
 
     connection.send_result(msg["id"], {"success": True, "holiday_id": holiday_id})
 
