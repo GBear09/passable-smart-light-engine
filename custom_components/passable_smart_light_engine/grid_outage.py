@@ -16,6 +16,7 @@ from .const import (
     CONF_NOTIFICATION_LIGHT_ENABLED,
     CONF_NOTIFICATION_LIGHT_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_BATTERY_SOC_ENTITY,
     CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
     CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
     CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
@@ -26,9 +27,16 @@ from .const import (
     CONF_OUTAGE_GRID_ENTITY,
     CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
     CONF_OUTAGE_OUTSIDE_LIGHTS,
+    CONF_OUTAGE_SOC_HYSTERESIS_PCT,
+    CONF_OUTAGE_SOC_TIERS_ENABLED,
+    CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_TIER1_SOC_PCT,
+    CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_TIER2_SOC_PCT,
     CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_SECONDARY_LIGHTS,
     DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    DEFAULT_OUTAGE_BATTERY_SOC_ENTITY,
     DEFAULT_OUTAGE_DAYTIME_BLOCK_LIGHTS,
     DEFAULT_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
     DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD,
@@ -39,13 +47,21 @@ from .const import (
     DEFAULT_OUTAGE_GRID_ENTITY,
     DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT,
     DEFAULT_OUTAGE_OUTSIDE_LIGHTS,
+    DEFAULT_OUTAGE_SOC_HYSTERESIS_PCT,
+    DEFAULT_OUTAGE_SOC_TIERS_ENABLED,
+    DEFAULT_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+    DEFAULT_OUTAGE_TIER1_SOC_PCT,
+    DEFAULT_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+    DEFAULT_OUTAGE_TIER2_SOC_PCT,
     DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     DEFAULT_SECONDARY_LIGHTS,
     OUTAGE_CLAMP_DEBOUNCE_SEC,
     OUTAGE_CLAMP_TOLERANCE_PCT,
     OUTAGE_DAYTIME_HYSTERESIS_DEG,
+    OUTAGE_GRID_RESTORE_DEBOUNCE_SEC,
     OUTAGE_OFFLINE_STATES,
     OUTAGE_RESTORE_SETTLE_SEC,
+    OUTAGE_SOC_DWELL_SEC,
 )
 
 if TYPE_CHECKING:
@@ -67,6 +83,39 @@ def is_grid_state_offline(state_val: Any) -> bool:
     if not normalized or normalized in ("unknown", "unavailable", "none"):
         return False
     return normalized in OUTAGE_OFFLINE_STATES
+
+
+def is_grid_state_transient_unverified(hass: HomeAssistant, state_obj: Optional[State]) -> bool:
+    """Return True when a Bayesian grid sensor reports 'on' with zero active observations
+    solely because all underlying source sensors are unknown/unavailable.
+    """
+    if not state_obj or state_obj.state is None:
+        return False
+    if str(state_obj.state).strip().lower() != "on":
+        return False
+    attrs = getattr(state_obj, "attributes", None) or {}
+    if "observations" not in attrs:
+        return False
+    occurred = attrs.get("occurred_observation_entities") or []
+    if len(occurred) > 0:
+        return False
+    observations = attrs.get("observations") or []
+    if not observations:
+        return False
+    seen_any = False
+    for obs in observations:
+        if not isinstance(obs, dict):
+            continue
+        obs_eid = obs.get("entity_id")
+        if not obs_eid:
+            continue
+        seen_any = True
+        obs_st = hass.states.get(obs_eid)
+        if obs_st is not None and obs_st.state is not None:
+            norm = str(obs_st.state).strip().lower()
+            if norm not in ("", "unknown", "unavailable", "none"):
+                return False
+    return seen_any
 
 
 def _is_light_group_state(state: Optional[State]) -> bool:
@@ -144,14 +193,19 @@ class GridOutageCoordinator:
 
         self._is_outage_active: bool = False
         self._is_daytime_latched: bool = False
+        self._soc_tier: str = "normal"
+        self._pending_soc_tier: Optional[str] = None
         self._grid_restored_at: float = 0.0
         self._clamped_lights: Set[str] = set()
         self._blocked_lights: Set[str] = set()
 
         self._grid_unsub: Optional[CALLBACK_TYPE] = None
+        self._soc_unsub: Optional[CALLBACK_TYPE] = None
         self._light_watch_unsub: Optional[CALLBACK_TYPE] = None
         self._sun_unsub: Optional[CALLBACK_TYPE] = None
         self._started_unsub: Optional[CALLBACK_TYPE] = None
+        self._soc_dwell_timer: Optional[CALLBACK_TYPE] = None
+        self._restore_debounce_timer: Optional[CALLBACK_TYPE] = None
         self._clamp_timers: Dict[str, CALLBACK_TYPE] = {}
 
         self._switch_entity: Any = None
@@ -174,14 +228,123 @@ class GridOutageCoordinator:
         return "" if cleaned.lower() == "none" else cleaned
 
     @property
-    def max_brightness_pct(self) -> int:
-        """Return configured max indoor brightness cap during an outage (5..100)."""
+    def base_max_brightness_pct(self) -> int:
+        """Return user-configured base max indoor brightness cap during an outage (5..100)."""
         raw = self._options.get(CONF_OUTAGE_MAX_BRIGHTNESS_PCT, DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT)
         try:
             val = int(round(float(raw)))
         except (TypeError, ValueError):
             val = DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT
         return max(5, min(100, val))
+
+    @property
+    def battery_soc_entity(self) -> str:
+        """Return configured battery SoC entity ID (empty string if unset)."""
+        raw = self._options.get(CONF_OUTAGE_BATTERY_SOC_ENTITY, DEFAULT_OUTAGE_BATTERY_SOC_ENTITY)
+        if raw is None:
+            return ""
+        cleaned = str(raw).strip()
+        return "" if cleaned.lower() == "none" else cleaned
+
+    @property
+    def soc_tiers_enabled(self) -> bool:
+        """Return True if bidirectional battery-SoC brightness tiers are enabled."""
+        return bool(
+            self._options.get(CONF_OUTAGE_SOC_TIERS_ENABLED, DEFAULT_OUTAGE_SOC_TIERS_ENABLED)
+        )
+
+    @property
+    def tier1_soc_pct(self) -> int:
+        """Return Tier 1 (Low Battery) SoC threshold percentage (15..90)."""
+        raw = self._options.get(CONF_OUTAGE_TIER1_SOC_PCT, DEFAULT_OUTAGE_TIER1_SOC_PCT)
+        try:
+            val = int(round(float(raw)))
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_TIER1_SOC_PCT
+        return max(15, min(90, val))
+
+    @property
+    def tier1_max_brightness_pct(self) -> int:
+        """Return Tier 1 max brightness percentage (5..100)."""
+        raw = self._options.get(
+            CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT, DEFAULT_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT
+        )
+        try:
+            val = int(round(float(raw)))
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT
+        return max(5, min(100, val))
+
+    @property
+    def tier2_soc_pct(self) -> int:
+        """Return Tier 2 (Critical Battery) SoC threshold percentage (< tier1_soc_pct)."""
+        raw = self._options.get(CONF_OUTAGE_TIER2_SOC_PCT, DEFAULT_OUTAGE_TIER2_SOC_PCT)
+        try:
+            val = int(round(float(raw)))
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_TIER2_SOC_PCT
+        return max(5, min(self.tier1_soc_pct - 1, val))
+
+    @property
+    def tier2_max_brightness_pct(self) -> int:
+        """Return Tier 2 max brightness percentage (5..100)."""
+        raw = self._options.get(
+            CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT, DEFAULT_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT
+        )
+        try:
+            val = int(round(float(raw)))
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT
+        return max(5, min(100, val))
+
+    @property
+    def soc_hysteresis_pct(self) -> int:
+        """Return upward solar-recharge hysteresis percentage (2..15)."""
+        raw = self._options.get(CONF_OUTAGE_SOC_HYSTERESIS_PCT, DEFAULT_OUTAGE_SOC_HYSTERESIS_PCT)
+        try:
+            val = int(round(float(raw)))
+        except (TypeError, ValueError):
+            val = DEFAULT_OUTAGE_SOC_HYSTERESIS_PCT
+        return max(2, min(15, val))
+
+    @property
+    def battery_soc_pct(self) -> Optional[float]:
+        """Return live battery SoC % (0..100) or None if unavailable/unset."""
+        ent = self.battery_soc_entity
+        if not ent:
+            return None
+        st = self.hass.states.get(ent)
+        if not st or st.state is None:
+            return None
+        norm = str(st.state).strip().lower()
+        if not norm or norm in ("unknown", "unavailable", "none"):
+            return None
+        try:
+            val = float(norm)
+        except (TypeError, ValueError):
+            return None
+        return max(0.0, min(100.0, round(val, 1)))
+
+    @property
+    def active_soc_tier(self) -> str:
+        """Return active battery SoC tier ('inactive', 'normal', 'tier_1', or 'tier_2')."""
+        if not self.is_active:
+            return "inactive"
+        if not self.soc_tiers_enabled:
+            return "normal"
+        return self._soc_tier
+
+    @property
+    def max_brightness_pct(self) -> int:
+        """Return effective max indoor brightness cap during an outage (base or SoC tier)."""
+        base = self.base_max_brightness_pct
+        if not self.is_active or not self.soc_tiers_enabled:
+            return base
+        if self._soc_tier == "tier_2":
+            return min(base, self.tier2_max_brightness_pct)
+        if self._soc_tier == "tier_1":
+            return min(base, self.tier1_max_brightness_pct)
+        return base
 
     @property
     def allow_manual_override(self) -> bool:
@@ -536,6 +699,147 @@ class GridOutageCoordinator:
                     return ctrl
         return None
 
+    def _compute_target_soc_tier(
+        self, soc: Optional[float], current_tier: str, *, reset: bool = False
+    ) -> str:
+        """Compute target SoC tier with bidirectional hysteresis.
+
+        When ``soc`` is ``None`` (sensor briefly unavailable), preserve the
+        current tier on incremental updates rather than falsely resetting.
+        """
+        if not self.soc_tiers_enabled:
+            return "normal"
+        if soc is None:
+            return "normal" if reset else current_tier
+
+        t1 = self.tier1_soc_pct
+        t2 = min(self.tier2_soc_pct, t1 - 1)
+        h = self.soc_hysteresis_pct
+
+        if reset or current_tier not in ("normal", "tier_1", "tier_2"):
+            if soc < t2:
+                return "tier_2"
+            if soc < t1:
+                return "tier_1"
+            return "normal"
+
+        if current_tier == "normal":
+            if soc < t2:
+                return "tier_2"
+            if soc < t1:
+                return "tier_1"
+            return "normal"
+
+        if current_tier == "tier_1":
+            if soc < t2:
+                return "tier_2"
+            if soc >= (t1 + h):
+                return "normal"
+            return "tier_1"
+
+        # current_tier == "tier_2"
+        if soc >= (t1 + h):
+            return "normal"
+        if soc >= (t2 + h):
+            return "tier_1"
+        return "tier_2"
+
+    def _cancel_soc_dwell_timer(self) -> None:
+        """Cancel any pending SoC tier transition dwell timer."""
+        if self._soc_dwell_timer:
+            try:
+                self._soc_dwell_timer()
+            except Exception:
+                pass
+            self._soc_dwell_timer = None
+        self._pending_soc_tier = None
+
+    def _cancel_restore_debounce_timer(self) -> None:
+        """Cancel any pending grid restoration debounce timer."""
+        if self._restore_debounce_timer:
+            try:
+                self._restore_debounce_timer()
+            except Exception:
+                pass
+            self._restore_debounce_timer = None
+
+    def _bind_soc_listener(self) -> None:
+        """Subscribe to state changes on the configured battery SoC entity."""
+        if self._soc_unsub:
+            try:
+                self._soc_unsub()
+            except Exception:
+                pass
+            self._soc_unsub = None
+
+        ent = self.battery_soc_entity
+        if not ent or not self.enabled:
+            return
+        self._soc_unsub = async_track_state_change_event(
+            self.hass, [ent], self._on_soc_state_change
+        )
+
+    @callback
+    def _on_soc_state_change(self, evt: Event) -> None:
+        """Evaluate battery SoC changes with dwell debouncing during an active outage."""
+        if not self.is_active or not self.soc_tiers_enabled:
+            return
+        new_st = evt.data.get("new_state")
+        if new_st is None or new_st.state is None:
+            return
+        raw = str(new_st.state).strip().lower()
+        if not raw or raw in ("unknown", "unavailable", "none"):
+            return
+        try:
+            soc_val = max(0.0, min(100.0, float(raw)))
+        except (TypeError, ValueError):
+            return
+
+        desired = self._compute_target_soc_tier(soc_val, self._soc_tier, reset=False)
+        if desired == self._soc_tier:
+            if self._pending_soc_tier is not None:
+                self._cancel_soc_dwell_timer()
+            return
+
+        if desired == self._pending_soc_tier and self._soc_dwell_timer is not None:
+            return
+
+        self._cancel_soc_dwell_timer()
+        self._pending_soc_tier = desired
+
+        @callback
+        def _soc_dwell_fired(_now: Any, expected_tier: str = desired) -> None:
+            self._soc_dwell_timer = None
+            self._pending_soc_tier = None
+            if not self.is_active or not self.soc_tiers_enabled:
+                return
+            live_soc = self.battery_soc_pct
+            final_tier = self._compute_target_soc_tier(live_soc, self._soc_tier, reset=False)
+            if final_tier != self._soc_tier:
+                self.hass.async_create_task(self._async_apply_soc_tier(final_tier, live_soc))
+
+        self._soc_dwell_timer = async_call_later(
+            self.hass, OUTAGE_SOC_DWELL_SEC, _soc_dwell_fired
+        )
+
+    async def _async_apply_soc_tier(self, new_tier: str, soc_val: Optional[float]) -> None:
+        """Apply a new battery SoC tier and re-enforce brightness caps / room targets."""
+        prev_tier = self._soc_tier
+        prev_cap = self.max_brightness_pct
+        self._soc_tier = new_tier
+        new_cap = self.max_brightness_pct
+        _LOGGER.info(
+            "GridOutage: Battery SoC tier %s -> %s (soc=%s%%, effective cap %d%% -> %d%%, base=%d%%).",
+            prev_tier,
+            new_tier,
+            f"{soc_val:.1f}" if soc_val is not None else "unknown",
+            prev_cap,
+            new_cap,
+            self.base_max_brightness_pct,
+        )
+        await self._async_enforce_outage_conservation(reason="grid_outage_soc_tier_changed")
+        self._notify_state()
+
     def _bind_grid_listener(self) -> None:
         """Subscribe to state changes on the configured power grid entity."""
         if self._grid_unsub:
@@ -557,6 +861,7 @@ class GridOutageCoordinator:
         if options is not None:
             self._options.update(options)
         self._bind_grid_listener()
+        self._bind_soc_listener()
 
         if (
             not getattr(self.hass, "is_running", True)
@@ -641,6 +946,8 @@ class GridOutageCoordinator:
     async def async_update_options(self, options: Dict[str, Any]) -> None:
         """Merge updated outage options and reconcile live state immediately."""
         prev_grid_entity = self.grid_entity
+        prev_soc_entity = self.battery_soc_entity
+        prev_enabled = self.enabled
         was_active = self.is_active
         was_daytime = self.is_daytime_block_active
         was_outside_shutoff = self.is_outside_shutoff_active
@@ -649,13 +956,20 @@ class GridOutageCoordinator:
 
         if self.grid_entity != prev_grid_entity:
             self._bind_grid_listener()
+        if self.battery_soc_entity != prev_soc_entity or self.enabled != prev_enabled:
+            self._bind_soc_listener()
 
         grid_offline = self.is_grid_offline
         now_active = self.enabled and grid_offline
         now_outside_shutoff = now_active and self.turn_off_outside_lights
 
         if now_active:
+            self._cancel_restore_debounce_timer()
+            self._cancel_soc_dwell_timer()
             self._is_outage_active = True
+            self._soc_tier = self._compute_target_soc_tier(
+                self.battery_soc_pct, self._soc_tier, reset=True
+            )
             self._evaluate_daytime_state(reset=True)
             self._bind_sun_listener()
             now_daytime = self.is_daytime_block_active
@@ -675,8 +989,10 @@ class GridOutageCoordinator:
                 reason="grid_restored" if not grid_offline else "grid_outage_disabled"
             )
         else:
+            self._cancel_soc_dwell_timer()
             self._is_outage_active = False
             self._is_daytime_latched = False
+            self._soc_tier = "normal"
             self._blocked_lights.clear()
             self._bind_sun_listener()
             self._refresh_indoor_light_watchers()
@@ -706,27 +1022,63 @@ class GridOutageCoordinator:
             )
             return
 
+        if is_grid_state_transient_unverified(self.hass, new_st):
+            _LOGGER.debug(
+                "GridOutage: Ignoring unverified Bayesian 'on' state (0 active observations) on %s",
+                self.grid_entity,
+            )
+            return
+
         new_offline = is_grid_state_offline(new_st.state)
-        if not self._is_outage_active and new_offline:
-            if self.enabled:
-                self.hass.async_create_task(self._async_on_outage_started(initial=False))
-            else:
-                self._notify_state()
+        if new_offline:
+            self._cancel_restore_debounce_timer()
+            if not self._is_outage_active:
+                if self.enabled:
+                    self.hass.async_create_task(self._async_on_outage_started(initial=False))
+                else:
+                    self._notify_state()
         elif self._is_outage_active and not new_offline:
-            self.hass.async_create_task(self._async_on_outage_ended(reason="grid_restored"))
+            if self._restore_debounce_timer is None:
+                @callback
+                def _restore_confirmed(_now: Any) -> None:
+                    self._restore_debounce_timer = None
+                    cur_st = self.hass.states.get(self.grid_entity) if self.grid_entity else None
+                    if cur_st is None or cur_st.state is None:
+                        return
+                    cur_raw = str(cur_st.state).strip().lower()
+                    if not cur_raw or cur_raw in ("unknown", "unavailable", "none"):
+                        return
+                    if is_grid_state_transient_unverified(self.hass, cur_st):
+                        return
+                    if self._is_outage_active and not is_grid_state_offline(cur_st.state):
+                        self.hass.async_create_task(
+                            self._async_on_outage_ended(reason="grid_restored")
+                        )
+
+                self._restore_debounce_timer = async_call_later(
+                    self.hass, OUTAGE_GRID_RESTORE_DEBOUNCE_SEC, _restore_confirmed
+                )
 
     async def _async_on_outage_started(self, initial: bool = False) -> None:
         """Transition into active grid outage energy conservation mode."""
+        self._cancel_restore_debounce_timer()
+        self._cancel_soc_dwell_timer()
         self._is_outage_active = True
         self._grid_restored_at = 0.0
+        self._soc_tier = self._compute_target_soc_tier(
+            self.battery_soc_pct, self._soc_tier, reset=True
+        )
         self._evaluate_daytime_state(reset=True)
         self._bind_sun_listener()
+        self._bind_soc_listener()
         _LOGGER.info(
-            "GridOutage: Grid outage %s (entity=%s, phase=%s, cap=%d%%, allow_manual=%s, outside_off=%s, day_block=%s).",
+            "GridOutage: Grid outage %s (entity=%s, phase=%s, tier=%s, cap=%d%%, base=%d%%, allow_manual=%s, outside_off=%s, day_block=%s).",
             "detected on startup" if initial else "started",
             self.grid_entity,
             self.phase,
+            self.active_soc_tier,
             self.max_brightness_pct,
+            self.base_max_brightness_pct,
             self.allow_manual_override,
             self.turn_off_outside_lights,
             self.daytime_block_lights,
@@ -1101,8 +1453,11 @@ class GridOutageCoordinator:
 
     async def _async_on_outage_ended(self, reason: str = "grid_restored") -> None:
         """Exit outage conservation mode and resume normal lighting schedules."""
+        self._cancel_restore_debounce_timer()
+        self._cancel_soc_dwell_timer()
         self._is_outage_active = False
         self._is_daytime_latched = False
+        self._soc_tier = "normal"
         self._cancel_clamp_timers()
         self._clamped_lights.clear()
         self._blocked_lights.clear()
@@ -1133,7 +1488,17 @@ class GridOutageCoordinator:
             "phase": self.phase,
             "grid_entity": self.grid_entity,
             "grid_state": self.grid_state_str,
+            "base_max_brightness_pct": self.base_max_brightness_pct,
             "max_brightness_pct": self.max_brightness_pct,
+            "soc_tiers_enabled": self.soc_tiers_enabled,
+            "battery_soc_entity": self.battery_soc_entity,
+            "battery_soc_pct": self.battery_soc_pct,
+            "active_soc_tier": self.active_soc_tier,
+            "tier1_soc_pct": self.tier1_soc_pct,
+            "tier1_max_brightness_pct": self.tier1_max_brightness_pct,
+            "tier2_soc_pct": self.tier2_soc_pct,
+            "tier2_max_brightness_pct": self.tier2_max_brightness_pct,
+            "soc_hysteresis_pct": self.soc_hysteresis_pct,
             "allow_manual_override": self.allow_manual_override,
             "turn_off_outside_lights": self.turn_off_outside_lights,
             "daytime_block_lights": self.daytime_block_lights,
@@ -1155,6 +1520,14 @@ class GridOutageCoordinator:
     def stop(self) -> None:
         """Cancel all timers and unsubscribe all listeners."""
         self._cancel_clamp_timers()
+        self._cancel_soc_dwell_timer()
+        self._cancel_restore_debounce_timer()
+        if self._soc_unsub:
+            try:
+                self._soc_unsub()
+            except Exception:
+                pass
+            self._soc_unsub = None
         if self._sun_unsub:
             try:
                 self._sun_unsub()

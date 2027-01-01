@@ -144,8 +144,8 @@ class PassableGridOutageMaxBrightnessNumber(NumberEntity):
 
     @property
     def native_value(self) -> float:
-        """Return current configured outage max brightness cap."""
-        return float(self._coordinator.max_brightness_pct)
+        """Return current configured base outage max brightness cap (preserved across SoC tiers)."""
+        return float(self._coordinator.base_max_brightness_pct)
 
     async def async_set_native_value(self, value: float) -> None:
         """Persist outage max brightness cap and immediately re-evaluate active outage clamping."""

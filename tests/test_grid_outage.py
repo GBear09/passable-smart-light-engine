@@ -730,8 +730,9 @@ class TestGridOutageCoordinator(unittest.IsolatedAsyncioTestCase):
         await self.holiday_coord._async_turn_on_exterior_baseline()
         self.assertEqual(self.hass.services.calls, [])
 
-        # Restore grid -> resumes exterior baseline and sets restore settle window
+        # Restore grid -> debounce elapses -> resumes exterior baseline and sets restore settle window
         self.hass.states.set("binary_sensor.power_grid_status", "on", fire=True)
+        await self.hass.flush_scheduled()
         await self.hass.drain_tasks()
         self.assertFalse(self.outage.is_active)
         self.assertTrue(self.outage.is_in_restore_settle_window)
@@ -1178,6 +1179,111 @@ class TestGridOutageCoordinator(unittest.IsolatedAsyncioTestCase):
         ]
         self.assertTrue(kitchen_on)
         self.assertEqual(kitchen_on[-1]["data"]["brightness_pct"], 50)
+
+    async def test_soc_tiers_step_down_and_recover_with_hysteresis(self) -> None:
+        """SoC tiers step down (<50% -> 25%, <20% -> 15%) and recover up (>=25%, >=55%) preserving base cap."""
+        self.hass.states.set("sun.sun", "below_horizon", {"elevation": -15.0, "azimuth": 270.0})
+        self.hass.states.set("sensor.my_home_percentage_charged", "80")
+        await self.outage.async_update_options(
+            {
+                "outage_soc_tiers_enabled": True,
+                "outage_battery_soc_entity": "sensor.my_home_percentage_charged",
+                "outage_tier1_soc_pct": 50,
+                "outage_tier1_max_brightness_pct": 25,
+                "outage_tier2_soc_pct": 20,
+                "outage_tier2_max_brightness_pct": 15,
+                "outage_soc_hysteresis_pct": 5,
+            }
+        )
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+
+        self.assertEqual(self.outage.base_max_brightness_pct, 50)
+        self.assertEqual(self.outage.active_soc_tier, "normal")
+        self.assertEqual(self.outage.max_brightness_pct, 50)
+
+        # Drop below 50% -> Tier 1 (25%) after dwell
+        self.hass.states.set("sensor.my_home_percentage_charged", "49", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_1")
+        self.assertEqual(self.outage.max_brightness_pct, 25)
+        self.assertEqual(self.outage.base_max_brightness_pct, 50)
+
+        # Drop below 20% -> Tier 2 (15%) after dwell
+        self.hass.states.set("sensor.my_home_percentage_charged", "18", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_2")
+        self.assertEqual(self.outage.max_brightness_pct, 15)
+        self.assertEqual(self.outage.base_max_brightness_pct, 50)
+
+        # Unavailable blip must NOT clear active tier_2
+        self.hass.states.set("sensor.my_home_percentage_charged", "unavailable", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_2")
+        self.assertEqual(self.outage.max_brightness_pct, 15)
+
+        # Solar recharge to 22% (inside hysteresis band 20..25) stays tier_2
+        self.hass.states.set("sensor.my_home_percentage_charged", "22", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_2")
+
+        # Solar recharge to 26% (>= 25%) recovers to tier_1 (25%)
+        self.hass.states.set("sensor.my_home_percentage_charged", "26", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_1")
+        self.assertEqual(self.outage.max_brightness_pct, 25)
+
+        # Solar recharge to 56% (>= 55%) recovers to normal (50% base cap)
+        self.hass.states.set("sensor.my_home_percentage_charged", "56", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "normal")
+        self.assertEqual(self.outage.max_brightness_pct, 50)
+
+    async def test_soc_tier_unavailable_crossing_still_triggers(self) -> None:
+        """Going unavailable above 20% and returning at 12% must trigger tier_2."""
+        self.hass.states.set("sun.sun", "below_horizon", {"elevation": -15.0, "azimuth": 270.0})
+        self.hass.states.set("sensor.my_home_percentage_charged", "30")
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_1")
+
+        self.hass.states.set("sensor.my_home_percentage_charged", "unavailable", fire=True)
+        self.hass.states.set("sensor.my_home_percentage_charged", "12", fire=True)
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertEqual(self.outage.active_soc_tier, "tier_2")
+        self.assertEqual(self.outage.max_brightness_pct, 15)
+
+    async def test_bayesian_unverified_on_does_not_end_outage(self) -> None:
+        """A Bayesian 'on' state with 0 active observations and all unavailable sources is ignored."""
+        self.hass.states.set("sun.sun", "below_horizon", {"elevation": -15.0, "azimuth": 270.0})
+        self.hass.states.set("sensor.span_panel_dsm_state", "unavailable")
+        self.hass.states.set("sensor.my_home_grid_status", "unavailable")
+        self.hass.states.set("binary_sensor.power_grid_status", "off", fire=True)
+        await self.hass.drain_tasks()
+        self.assertTrue(self.outage.is_active)
+
+        self.hass.states.set(
+            "binary_sensor.power_grid_status",
+            "on",
+            {
+                "occurred_observation_entities": [],
+                "observations": [
+                    {"entity_id": "sensor.span_panel_dsm_state", "to_state": "dsm_on_grid"},
+                    {"entity_id": "sensor.my_home_grid_status", "to_state": "on_grid"},
+                ],
+            },
+            fire=True,
+        )
+        await self.hass.flush_scheduled()
+        await self.hass.drain_tasks()
+        self.assertTrue(self.outage.is_active)
 
 
 if __name__ == "__main__":

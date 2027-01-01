@@ -2,6 +2,18 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.25.0] - 2026-12-31
+
+### Added
+- **Native Bidirectional Battery-SoC Lighting Conservation Tiers**:
+  - `GridOutageCoordinator` now evaluates Powerwall battery SoC directly during outages (`<50% -> 25%`, `<20% -> 15%`) with `+5%` upward solar recovery hysteresis and `120s` dwell, while preserving `base_max_brightness_pct` (`number.grid_outage_max_brightness`) separately so user preferences are never overwritten.
+  - Exposes `soc_tiers_enabled` and live tier telemetry attributes on `binary_sensor.grid_outage_energy_saver_active` so external automations yield automatically once v2.25.0 is loaded.
+- **Expanded Grid Outage Saver UI (`passable-lighting-card.js`)**:
+  - Added live SoC tier badge and configurable Battery-SoC tier controls directly in the **Grid Outage Saver** settings editor.
+
+### Fixed
+- **Outage Robustness**: Added `unavailable`-safe level-based SoC evaluation, `15s` grid-restore debounce, and Bayesian `occurred_observation_entities` (`obs=[]`) startup/reload false-`on` guard so sensor blips or restarts never miss a tier crossing or exit outage mode prematurely.
+
 ## [2.24.1] - 2026-12-31
 
 ### Fixed

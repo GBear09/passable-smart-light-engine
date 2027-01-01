@@ -459,7 +459,14 @@
           "outage_daytime_block_lights": "Prevent Indoor Lights Turning On During Daytime",
           "outage_daytime_min_sun_elevation": "Daylight Sun Elevation Threshold (°)",
           "outage_daytime_lux_threshold": "Dark-Room Lux Fallback (0 = Sun Only)",
-          "outage_daytime_excluded_lights": "Daytime-Allowed Lights / Groups (Windowless Rooms)"
+          "outage_daytime_excluded_lights": "Daytime-Allowed Lights / Groups (Windowless Rooms)",
+          "outage_soc_tiers_enabled": "Enable Battery SoC Tiered Brightness Caps",
+          "outage_battery_soc_entity": "Battery State of Charge Entity",
+          "outage_tier1_soc_pct": "Tier 1 (Low Battery) SoC Threshold (%)",
+          "outage_tier1_max_brightness_pct": "Tier 1 Max Brightness (%)",
+          "outage_tier2_soc_pct": "Tier 2 (Critical Battery) SoC Threshold (%)",
+          "outage_tier2_max_brightness_pct": "Tier 2 Max Brightness (%)",
+          "outage_soc_hysteresis_pct": "Solar Recovery Hysteresis (%)"
         },
         "data_description": {
           "outage_enabled": "Automatically enforce brightness caps and outside light shutoff when the power grid goes offline.",
@@ -473,7 +480,14 @@
           "outage_daytime_block_lights": "When enabled, indoor lights are turned off and blocked from turning on automatically during daylight outages (with 1° hysteresis).",
           "outage_daytime_min_sun_elevation": "Minimum sun elevation in degrees considered sufficient daylight for daytime outage shutoff. Default: 5°.",
           "outage_daytime_lux_threshold": "Optional room lux fallback. If above 0 and a room's lux sensor reads below this level, the room falls back to the nighttime brightness cap. Default: 0 lx (sun only).",
-          "outage_daytime_excluded_lights": "Windowless or interior lights/groups allowed to run at the nighttime brightness cap during daytime outages instead of being turned off."
+          "outage_daytime_excluded_lights": "Windowless or interior lights/groups allowed to run at the nighttime brightness cap during daytime outages instead of being turned off.",
+          "outage_soc_tiers_enabled": "Automatically tighten the effective brightness cap as battery SoC drops and recover back upward as solar recharges the battery (preserving your base cap).",
+          "outage_battery_soc_entity": "Sensor reporting home battery state of charge percentage (e.g. sensor.my_home_percentage_charged).",
+          "outage_tier1_soc_pct": "Battery SoC below which Tier 1 brightness cap engages (default: 50%).",
+          "outage_tier1_max_brightness_pct": "Effective max brightness when in Tier 1 low battery (default: 25%).",
+          "outage_tier2_soc_pct": "Battery SoC below which critical Tier 2 brightness cap engages (default: 20%).",
+          "outage_tier2_max_brightness_pct": "Effective max brightness when in Tier 2 critical battery (default: 15%).",
+          "outage_soc_hysteresis_pct": "Extra % SoC required above a tier threshold before solar recharge raises the cap back up (default: 5%)."
         }
       },
       "presence_simulation_options": {

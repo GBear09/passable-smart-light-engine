@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.24.1";
+const CARD_VERSION = "2.25.0";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -2986,15 +2986,21 @@ class PassableLightingCard extends LitElement {
     const gridOutage = this._getGridOutageState();
     if (gridOutage.active) {
       const cap = gridOutage.max_brightness_pct;
+      const socStr =
+        gridOutage.battery_soc_pct !== null && gridOutage.battery_soc_pct !== undefined
+          ? `SoC ${Math.round(gridOutage.battery_soc_pct)}%`
+          : "";
+      const tierSuffix =
+        gridOutage.soc_tiers_enabled && socStr ? ` · ${socStr}` : "";
       const outsideNote = gridOutage.turn_off_outside_lights ? ", outside lights off" : "";
       if (gridOutage.daytime_active) {
         summaryAlerts.push({
           severity: 3,
-          cls: "warning",
-          icon: "mdi:transmission-tower-off",
-          label: "Grid Outage · Daylight Off",
+          cls: gridOutage.active_soc_tier === "tier_2" ? "danger" : "warning",
+          icon: gridOutage.active_soc_tier === "tier_2" ? "mdi:battery-alert" : "mdi:transmission-tower-off",
+          label: `Grid Outage · Daylight Off${tierSuffix}`,
           shortLabel: "Outage · Day Off",
-          title: `Grid outage active — daytime conservation blocking indoor lights${outsideNote}. Tap to configure.`,
+          title: `Grid outage active — daytime conservation blocking indoor lights${socStr ? ` (${socStr})` : ""}${outsideNote}. Tap to configure.`,
           onClick: (ev) => {
             ev.stopPropagation();
             this._openModal("engine");
@@ -3004,11 +3010,11 @@ class PassableLightingCard extends LitElement {
       } else {
         summaryAlerts.push({
           severity: 3,
-          cls: "warning",
-          icon: "mdi:transmission-tower-off",
-          label: `Grid Outage · Max ${cap}%`,
+          cls: gridOutage.active_soc_tier === "tier_2" ? "danger" : "warning",
+          icon: gridOutage.active_soc_tier === "tier_2" ? "mdi:battery-alert" : "mdi:transmission-tower-off",
+          label: `Grid Outage · Max ${cap}%${tierSuffix}`,
           shortLabel: `Outage ${cap}%`,
-          title: `Grid outage active — indoor lights capped at ${cap}%${outsideNote}. Tap to configure.`,
+          title: `Grid outage active — indoor lights capped at ${cap}% (base ${gridOutage.base_max_brightness_pct}%)${socStr ? `, ${socStr}` : ""}${outsideNote}. Tap to configure.`,
           onClick: (ev) => {
             ev.stopPropagation();
             this._openModal("engine");
@@ -4845,13 +4851,27 @@ class PassableLightingCard extends LitElement {
   _getGridOutageState() {
     const wsOutage = this._wsData?.grid_outage;
     if (wsOutage && typeof wsOutage === "object" && Object.keys(wsOutage).length > 0) {
+      const baseCap = Number(wsOutage.base_max_brightness_pct ?? wsOutage.max_brightness_pct ?? 50);
       return {
         enabled: wsOutage.enabled !== false,
         active: Boolean(wsOutage.active),
         phase: wsOutage.phase || (wsOutage.active ? "nighttime_cap" : "inactive"),
         grid_entity: wsOutage.grid_entity || "binary_sensor.power_grid_status",
         grid_state: wsOutage.grid_state || "unknown",
-        max_brightness_pct: Number(wsOutage.max_brightness_pct ?? 50),
+        base_max_brightness_pct: baseCap,
+        max_brightness_pct: Number(wsOutage.max_brightness_pct ?? baseCap),
+        soc_tiers_enabled: wsOutage.soc_tiers_enabled !== false,
+        battery_soc_entity: wsOutage.battery_soc_entity || "sensor.my_home_percentage_charged",
+        battery_soc_pct:
+          wsOutage.battery_soc_pct !== undefined && wsOutage.battery_soc_pct !== null
+            ? Number(wsOutage.battery_soc_pct)
+            : null,
+        active_soc_tier: wsOutage.active_soc_tier || (wsOutage.active ? "normal" : "inactive"),
+        tier1_soc_pct: Number(wsOutage.tier1_soc_pct ?? 50),
+        tier1_max_brightness_pct: Number(wsOutage.tier1_max_brightness_pct ?? 25),
+        tier2_soc_pct: Number(wsOutage.tier2_soc_pct ?? 20),
+        tier2_max_brightness_pct: Number(wsOutage.tier2_max_brightness_pct ?? 15),
+        soc_hysteresis_pct: Number(wsOutage.soc_hysteresis_pct ?? 5),
         allow_manual_override: Boolean(wsOutage.allow_manual_override),
         turn_off_outside_lights: wsOutage.turn_off_outside_lights !== false,
         daytime_block_lights: wsOutage.daytime_block_lights !== false,
@@ -4882,7 +4902,21 @@ class PassableLightingCard extends LitElement {
     const attrs = activeSt?.attributes || switchSt?.attributes || {};
     const gridEntity =
       attrs.grid_entity || summaryAttrs.grid_outage_grid_entity || "binary_sensor.power_grid_status";
+    const socEntity = attrs.battery_soc_entity || "sensor.my_home_percentage_charged";
+    const rawSoc =
+      attrs.battery_soc_pct ??
+      summaryAttrs.grid_outage_battery_soc_pct ??
+      this.hass?.states?.[socEntity]?.state;
+    const parsedSoc =
+      rawSoc !== undefined && rawSoc !== null && !isNaN(Number(rawSoc)) ? Number(rawSoc) : null;
     const rawElev = attrs.sun_elevation ?? sunSt?.attributes?.elevation;
+    const baseCap = Number(
+      attrs.base_max_brightness_pct ??
+        summaryAttrs.grid_outage_base_max_brightness_pct ??
+        attrs.max_brightness_pct ??
+        summaryAttrs.grid_outage_max_brightness_pct ??
+        50
+    );
     return {
       enabled:
         attrs.enabled !== undefined
@@ -4897,9 +4931,25 @@ class PassableLightingCard extends LitElement {
         (activeSt?.state === "on" ? "nighttime_cap" : "inactive"),
       grid_entity: gridEntity,
       grid_state: attrs.grid_state || this.hass?.states?.[gridEntity]?.state || "unknown",
+      base_max_brightness_pct: baseCap,
       max_brightness_pct: Number(
-        attrs.max_brightness_pct ?? summaryAttrs.grid_outage_max_brightness_pct ?? 50
+        attrs.max_brightness_pct ?? summaryAttrs.grid_outage_max_brightness_pct ?? baseCap
       ),
+      soc_tiers_enabled:
+        attrs.soc_tiers_enabled !== undefined
+          ? Boolean(attrs.soc_tiers_enabled)
+          : summaryAttrs.grid_outage_soc_tiers_enabled !== false,
+      battery_soc_entity: socEntity,
+      battery_soc_pct: parsedSoc,
+      active_soc_tier:
+        attrs.active_soc_tier ||
+        summaryAttrs.grid_outage_active_soc_tier ||
+        (activeSt?.state === "on" ? "normal" : "inactive"),
+      tier1_soc_pct: Number(attrs.tier1_soc_pct ?? 50),
+      tier1_max_brightness_pct: Number(attrs.tier1_max_brightness_pct ?? 25),
+      tier2_soc_pct: Number(attrs.tier2_soc_pct ?? 20),
+      tier2_max_brightness_pct: Number(attrs.tier2_max_brightness_pct ?? 15),
+      soc_hysteresis_pct: Number(attrs.soc_hysteresis_pct ?? 5),
       allow_manual_override: Boolean(
         attrs.allow_manual_override ?? summaryAttrs.grid_outage_allow_manual_override
       ),
@@ -4936,7 +4986,14 @@ class PassableLightingCard extends LitElement {
     this._outageSettingsDraft = {
       outage_enabled: Boolean(outage.enabled),
       outage_grid_entity: outage.grid_entity || "binary_sensor.power_grid_status",
-      outage_max_brightness_pct: Number(outage.max_brightness_pct ?? 50),
+      outage_max_brightness_pct: Number(outage.base_max_brightness_pct ?? outage.max_brightness_pct ?? 50),
+      outage_soc_tiers_enabled: outage.soc_tiers_enabled !== false,
+      outage_battery_soc_entity: outage.battery_soc_entity || "sensor.my_home_percentage_charged",
+      outage_tier1_soc_pct: Number(outage.tier1_soc_pct ?? 50),
+      outage_tier1_max_brightness_pct: Number(outage.tier1_max_brightness_pct ?? 25),
+      outage_tier2_soc_pct: Number(outage.tier2_soc_pct ?? 20),
+      outage_tier2_max_brightness_pct: Number(outage.tier2_max_brightness_pct ?? 15),
+      outage_soc_hysteresis_pct: Number(outage.soc_hysteresis_pct ?? 5),
       outage_allow_manual_override: Boolean(outage.allow_manual_override),
       outage_daytime_block_lights: outage.daytime_block_lights !== false,
       outage_daytime_min_sun_elevation: Number(outage.daytime_min_sun_elevation ?? 5),
@@ -5161,7 +5218,7 @@ class PassableLightingCard extends LitElement {
           </span>
           <div class="room-cfg-field">
             <div class="room-cfg-slider-head">
-              <span class="room-cfg-label">Max Brightness Cap</span>
+              <span class="room-cfg-label">Base Max Brightness Cap</span>
               <span class="room-cfg-val">${d.outage_max_brightness_pct ?? 50}%</span>
             </div>
             <input
@@ -5212,6 +5269,122 @@ class PassableLightingCard extends LitElement {
             multiple: true,
             placeholder: "Select lights to exempt...",
           })}
+        </div>
+
+        <div class="room-cfg-card">
+          <div class="room-cfg-card-title">🔋 Battery SoC Tiers</div>
+          <div class="room-cfg-toggle-row">
+            <div class="room-cfg-toggle-text">
+              <span class="room-cfg-label">Enable Battery SoC Tiered Caps</span>
+              <span class="room-cfg-help">
+                Steps brightness down as battery drains and recovers back up to your ${d.outage_max_brightness_pct ?? 50}% base cap as solar recharges.
+              </span>
+            </div>
+            <button
+              type="button"
+              class="cfg-switch-pill ${d.outage_soc_tiers_enabled ? "on" : ""}"
+              role="switch"
+              aria-checked="${Boolean(d.outage_soc_tiers_enabled)}"
+              @click=${() => {
+                this._fireHaptic("light");
+                this._setOutageDraftField("outage_soc_tiers_enabled", !d.outage_soc_tiers_enabled);
+              }}
+            >
+              <span class="cfg-switch-knob"></span>
+            </button>
+          </div>
+          ${d.outage_soc_tiers_enabled
+            ? html`
+                ${this._renderHolidayEntityPicker({
+                  pickerKey: "outage_battery_soc_entity",
+                  label: "Battery SoC Sensor",
+                  helpText: "Percentage sensor reporting home battery state of charge.",
+                  value: d.outage_battery_soc_entity || "",
+                  onChange: (val) => this._setOutageDraftField("outage_battery_soc_entity", val),
+                  domains: ["sensor"],
+                  multiple: false,
+                  placeholder: "Select battery SoC sensor...",
+                })}
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Tier 1 (Low Battery) SoC Threshold</span>
+                    <span class="room-cfg-val">&lt; ${d.outage_tier1_soc_pct ?? 50}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="25"
+                    max="80"
+                    step="5"
+                    .value=${String(d.outage_tier1_soc_pct ?? 50)}
+                    @input=${(ev) => this._setOutageDraftField("outage_tier1_soc_pct", Number(ev.target.value))}
+                  />
+                </div>
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Tier 1 Max Brightness</span>
+                    <span class="room-cfg-val">${d.outage_tier1_max_brightness_pct ?? 25}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="5"
+                    max="100"
+                    step="5"
+                    .value=${String(d.outage_tier1_max_brightness_pct ?? 25)}
+                    @input=${(ev) => this._setOutageDraftField("outage_tier1_max_brightness_pct", Number(ev.target.value))}
+                  />
+                </div>
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Critical Tier 2 SoC Threshold</span>
+                    <span class="room-cfg-val">&lt; ${d.outage_tier2_soc_pct ?? 20}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="5"
+                    max="45"
+                    step="5"
+                    .value=${String(d.outage_tier2_soc_pct ?? 20)}
+                    @input=${(ev) => this._setOutageDraftField("outage_tier2_soc_pct", Number(ev.target.value))}
+                  />
+                </div>
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Critical Tier 2 Max Brightness</span>
+                    <span class="room-cfg-val">${d.outage_tier2_max_brightness_pct ?? 15}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="5"
+                    max="100"
+                    step="5"
+                    .value=${String(d.outage_tier2_max_brightness_pct ?? 15)}
+                    @input=${(ev) => this._setOutageDraftField("outage_tier2_max_brightness_pct", Number(ev.target.value))}
+                  />
+                </div>
+                <div class="room-cfg-field">
+                  <div class="room-cfg-slider-head">
+                    <span class="room-cfg-label">Solar Recovery Hysteresis</span>
+                    <span class="room-cfg-val">+${d.outage_soc_hysteresis_pct ?? 5}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    class="room-cfg-range"
+                    min="2"
+                    max="15"
+                    step="1"
+                    .value=${String(d.outage_soc_hysteresis_pct ?? 5)}
+                    @input=${(ev) => this._setOutageDraftField("outage_soc_hysteresis_pct", Number(ev.target.value))}
+                  />
+                  <span class="room-cfg-help">
+                    Recovers to Tier 1 at ≥ ${Math.min(100, Number(d.outage_tier2_soc_pct ?? 20) + Number(d.outage_soc_hysteresis_pct ?? 5))}% and Base Cap at ≥ ${Math.min(100, Number(d.outage_tier1_soc_pct ?? 50) + Number(d.outage_soc_hysteresis_pct ?? 5))}%.
+                  </span>
+                </div>
+              `
+            : ""}
         </div>
 
         <div class="room-cfg-card">
@@ -5271,18 +5444,30 @@ class PassableLightingCard extends LitElement {
     }
 
     const outage = this._getGridOutageState();
+    const tierNote =
+      outage.active && outage.soc_tiers_enabled
+        ? outage.active_soc_tier === "tier_2"
+          ? `Critical (<${outage.tier2_soc_pct}% → ${outage.max_brightness_pct}%)`
+          : outage.active_soc_tier === "tier_1"
+            ? `Low (<${outage.tier1_soc_pct}% → ${outage.max_brightness_pct}%)`
+            : `Normal (${outage.base_max_brightness_pct}%)`
+        : "";
     const outageBadgeLabel = outage.active
       ? outage.daytime_active
-        ? "Daytime · Lights Off"
+        ? `Daytime · Lights Off`
         : `Night · Max ${outage.max_brightness_pct}%`
       : outage.enabled
-        ? `Armed · ${outage.daytime_block_lights ? "Day Off / " : ""}Max ${outage.max_brightness_pct}%`
+        ? `Armed · ${outage.daytime_block_lights ? "Day Off / " : ""}Base ${outage.base_max_brightness_pct}%`
         : "Off";
+    const socPart =
+      outage.battery_soc_pct !== null && outage.battery_soc_pct !== undefined
+        ? `Battery ${Math.round(outage.battery_soc_pct)}%${tierNote ? ` (${tierNote})` : ""} · `
+        : "";
     const elevNote =
       outage.sun_elevation !== null && outage.sun_elevation !== undefined
         ? `Sun ${outage.sun_elevation.toFixed(1)}° · `
         : "";
-    const outageSub = `${elevNote}${outage.allow_manual_override ? "Manual override allowed" : "Strict enforcement"} · ${
+    const outageSub = `${socPart}${elevNote}${outage.allow_manual_override ? "Manual override allowed" : "Strict enforcement"} · ${
       outage.turn_off_outside_lights ? "Outside lights off" : "Outside lights on"
     }`;
 

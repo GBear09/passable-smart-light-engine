@@ -72,6 +72,7 @@ from .const import (
     CONF_NOTIFICATION_SUPPRESSION_ENTITIES,
     CONF_NOTIFICATION_TRIGGER_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_BATTERY_SOC_ENTITY,
     CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
     CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
     CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
@@ -82,6 +83,12 @@ from .const import (
     CONF_OUTAGE_GRID_ENTITY,
     CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
     CONF_OUTAGE_OUTSIDE_LIGHTS,
+    CONF_OUTAGE_SOC_HYSTERESIS_PCT,
+    CONF_OUTAGE_SOC_TIERS_ENABLED,
+    CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_TIER1_SOC_PCT,
+    CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_TIER2_SOC_PCT,
     CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_OVERRIDE_TIMEOUT_MIN,
     CONF_POWER_GRID_ENTITY,
@@ -145,6 +152,7 @@ from .const import (
     DEFAULT_NOTIFICATION_LIGHT_ENABLED,
     DEFAULT_NOTIFICATION_PRESENCE_GATED,
     DEFAULT_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    DEFAULT_OUTAGE_BATTERY_SOC_ENTITY,
     DEFAULT_OUTAGE_DAYTIME_BLOCK_LIGHTS,
     DEFAULT_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
     DEFAULT_OUTAGE_DAYTIME_LUX_THRESHOLD,
@@ -155,6 +163,12 @@ from .const import (
     DEFAULT_OUTAGE_GRID_ENTITY,
     DEFAULT_OUTAGE_MAX_BRIGHTNESS_PCT,
     DEFAULT_OUTAGE_OUTSIDE_LIGHTS,
+    DEFAULT_OUTAGE_SOC_HYSTERESIS_PCT,
+    DEFAULT_OUTAGE_SOC_TIERS_ENABLED,
+    DEFAULT_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+    DEFAULT_OUTAGE_TIER1_SOC_PCT,
+    DEFAULT_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+    DEFAULT_OUTAGE_TIER2_SOC_PCT,
     DEFAULT_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     DEFAULT_OVERRIDE_TIMEOUT_MIN,
     DEFAULT_POWER_GRID_ENTITY,
@@ -1815,6 +1829,71 @@ class PassableSmartLightingOptionsFlow(config_entries.OptionsFlow):
                     },
                 ): OptionalEntitySelector(
                     selector.EntitySelectorConfig(domain="light", multiple=True)
+                ),
+                vol.Required(
+                    CONF_OUTAGE_SOC_TIERS_ENABLED,
+                    default=d.get(
+                        CONF_OUTAGE_SOC_TIERS_ENABLED, DEFAULT_OUTAGE_SOC_TIERS_ENABLED
+                    ),
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_OUTAGE_BATTERY_SOC_ENTITY,
+                    description={
+                        "suggested_value": d.get(
+                            CONF_OUTAGE_BATTERY_SOC_ENTITY,
+                            DEFAULT_OUTAGE_BATTERY_SOC_ENTITY,
+                        )
+                    },
+                ): OptionalEntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor")
+                ),
+                vol.Required(
+                    CONF_OUTAGE_TIER1_SOC_PCT,
+                    default=d.get(CONF_OUTAGE_TIER1_SOC_PCT, DEFAULT_OUTAGE_TIER1_SOC_PCT),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=25, max=80, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+                    )
+                ),
+                vol.Required(
+                    CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+                    default=d.get(
+                        CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+                        DEFAULT_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=5, max=100, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+                    )
+                ),
+                vol.Required(
+                    CONF_OUTAGE_TIER2_SOC_PCT,
+                    default=d.get(CONF_OUTAGE_TIER2_SOC_PCT, DEFAULT_OUTAGE_TIER2_SOC_PCT),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=5, max=45, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+                    )
+                ),
+                vol.Required(
+                    CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+                    default=d.get(
+                        CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+                        DEFAULT_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=5, max=100, step=5, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+                    )
+                ),
+                vol.Required(
+                    CONF_OUTAGE_SOC_HYSTERESIS_PCT,
+                    default=d.get(
+                        CONF_OUTAGE_SOC_HYSTERESIS_PCT, DEFAULT_OUTAGE_SOC_HYSTERESIS_PCT
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=2, max=15, step=1, unit_of_measurement="%", mode=selector.NumberSelectorMode.SLIDER
+                    )
                 ),
                 vol.Required(
                     CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,

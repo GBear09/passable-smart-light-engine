@@ -85,6 +85,7 @@ from .const import (
     CONF_NOTIFICATION_SUPPRESSION_ENTITIES,
     CONF_NOTIFICATION_TRIGGER_ENTITY,
     CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
+    CONF_OUTAGE_BATTERY_SOC_ENTITY,
     CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
     CONF_OUTAGE_DAYTIME_EXCLUDED_LIGHTS,
     CONF_OUTAGE_DAYTIME_LUX_THRESHOLD,
@@ -95,6 +96,12 @@ from .const import (
     CONF_OUTAGE_GRID_ENTITY,
     CONF_OUTAGE_MAX_BRIGHTNESS_PCT,
     CONF_OUTAGE_OUTSIDE_LIGHTS,
+    CONF_OUTAGE_SOC_HYSTERESIS_PCT,
+    CONF_OUTAGE_SOC_TIERS_ENABLED,
+    CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_TIER1_SOC_PCT,
+    CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT,
+    CONF_OUTAGE_TIER2_SOC_PCT,
     CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
     CONF_OVERRIDE_TIMEOUT_MIN,
     CONF_POWER_GRID_ENTITY,
@@ -2026,6 +2033,7 @@ async def ws_update_outage_settings(
         CONF_OUTAGE_ALLOW_MANUAL_OVERRIDE,
         CONF_OUTAGE_TURN_OFF_OUTSIDE_LIGHTS,
         CONF_OUTAGE_DAYTIME_BLOCK_LIGHTS,
+        CONF_OUTAGE_SOC_TIERS_ENABLED,
     ):
         if b_key in raw:
             updates[b_key] = bool(raw[b_key])
@@ -2033,18 +2041,34 @@ async def ws_update_outage_settings(
     if CONF_OUTAGE_GRID_ENTITY in raw:
         updates[CONF_OUTAGE_GRID_ENTITY] = str(raw[CONF_OUTAGE_GRID_ENTITY] or "").strip()
 
-    if CONF_OUTAGE_MAX_BRIGHTNESS_PCT in raw:
-        try:
-            updates[CONF_OUTAGE_MAX_BRIGHTNESS_PCT] = max(
-                5, min(100, int(round(float(raw[CONF_OUTAGE_MAX_BRIGHTNESS_PCT]))))
-            )
-        except (TypeError, ValueError):
-            connection.send_error(
-                msg["id"],
-                "invalid_format",
-                "outage_max_brightness_pct must be a number between 5 and 100.",
-            )
-            return
+    if CONF_OUTAGE_BATTERY_SOC_ENTITY in raw:
+        updates[CONF_OUTAGE_BATTERY_SOC_ENTITY] = str(
+            raw[CONF_OUTAGE_BATTERY_SOC_ENTITY] or ""
+        ).strip()
+
+    pct_bounds = {
+        CONF_OUTAGE_MAX_BRIGHTNESS_PCT: (5, 100),
+        CONF_OUTAGE_TIER1_SOC_PCT: (15, 90),
+        CONF_OUTAGE_TIER1_MAX_BRIGHTNESS_PCT: (5, 100),
+        CONF_OUTAGE_TIER2_SOC_PCT: (5, 89),
+        CONF_OUTAGE_TIER2_MAX_BRIGHTNESS_PCT: (5, 100),
+        CONF_OUTAGE_SOC_HYSTERESIS_PCT: (2, 15),
+    }
+    for p_key, (p_min, p_max) in pct_bounds.items():
+        if p_key in raw:
+            try:
+                updates[p_key] = max(p_min, min(p_max, int(round(float(raw[p_key])))))
+            except (TypeError, ValueError):
+                connection.send_error(
+                    msg["id"],
+                    "invalid_format",
+                    f"{p_key} must be a number between {p_min} and {p_max}.",
+                )
+                return
+
+    eff_t1 = updates.get(CONF_OUTAGE_TIER1_SOC_PCT, outage_coord.tier1_soc_pct)
+    if CONF_OUTAGE_TIER2_SOC_PCT in updates and updates[CONF_OUTAGE_TIER2_SOC_PCT] >= eff_t1:
+        updates[CONF_OUTAGE_TIER2_SOC_PCT] = max(5, eff_t1 - 1)
 
     if CONF_OUTAGE_DAYTIME_MIN_SUN_ELEVATION in raw:
         try:
