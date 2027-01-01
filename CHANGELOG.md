@@ -2,6 +2,11 @@
 
 All notable changes to **Passable Smart Light Engine** will be documented in this file.
 
+## [2.25.1] - 2026-12-31
+
+### Fixed
+- **Material 3 Expressive Outage Sliders (`passable-lighting-card.js`)**: Upgraded all 8 sliders in the **Grid Outage Saver** settings editor from bare `.room-cfg-range` inputs to full Material 3 Expressive `.slider-track` + `.slider-fill.primary` + `.dimmer-range.primary` sliders with active track fill, `4px` trailing stop indicator dot, and morphing vertical handle.
+
 ## [2.25.0] - 2026-12-31
 
 ### Added

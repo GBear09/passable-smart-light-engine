@@ -4,7 +4,7 @@
  * https://github.com/GBear09/passable-smart-light-engine
  */
 
-const CARD_VERSION = "2.25.0";
+const CARD_VERSION = "2.25.1";
 const ENGINE_DOMAIN = "passable_smart_light_engine";
 
 const LitElement = Object.getPrototypeOf(
@@ -5077,6 +5077,25 @@ class PassableLightingCard extends LitElement {
         ? `Status: ${outage.grid_state}`
         : `Grid Online (${outage.grid_state})`;
 
+    const renderOutageSlider = (min, max, step, val, onInput) => {
+      const num = Number(val);
+      const pct = Math.max(0, Math.min(100, ((num - min) / (max - min)) * 100));
+      return html`
+        <div class="slider-track outage-cfg-slider">
+          <div class="slider-fill primary" style="width:${pct}%;"></div>
+          <input
+            type="range"
+            class="dimmer-range primary"
+            min="${min}"
+            max="${max}"
+            step="${step}"
+            .value=${String(num)}
+            @input=${(ev) => onInput(Number(ev.target.value))}
+          />
+        </div>
+      `;
+    };
+
     return html`
       <div class="room-config-topbar">
         <button type="button" class="secondary-action-btn" @click=${() => this._closeOutageSettings()}>
@@ -5165,15 +5184,9 @@ class PassableLightingCard extends LitElement {
                         : ""}
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="-6"
-                    max="25"
-                    step="1"
-                    .value=${String(d.outage_daytime_min_sun_elevation ?? 5)}
-                    @input=${(ev) => this._setOutageDraftField("outage_daytime_min_sun_elevation", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(-6, 25, 1, d.outage_daytime_min_sun_elevation ?? 5, (v) =>
+                    this._setOutageDraftField("outage_daytime_min_sun_elevation", v)
+                  )}
                 </div>
                 <div class="room-cfg-field">
                   <div class="room-cfg-slider-head">
@@ -5184,15 +5197,9 @@ class PassableLightingCard extends LitElement {
                         : `${d.outage_daytime_lux_threshold} lx`}
                     </span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="0"
-                    max="150"
-                    step="5"
-                    .value=${String(d.outage_daytime_lux_threshold ?? 0)}
-                    @input=${(ev) => this._setOutageDraftField("outage_daytime_lux_threshold", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(0, 150, 5, d.outage_daytime_lux_threshold ?? 0, (v) =>
+                    this._setOutageDraftField("outage_daytime_lux_threshold", v)
+                  )}
                   <span class="room-cfg-help">
                     When above 0 lx, rooms reading below this lux level fall back to the nighttime brightness cap.
                   </span>
@@ -5221,15 +5228,9 @@ class PassableLightingCard extends LitElement {
               <span class="room-cfg-label">Base Max Brightness Cap</span>
               <span class="room-cfg-val">${d.outage_max_brightness_pct ?? 50}%</span>
             </div>
-            <input
-              type="range"
-              class="room-cfg-range"
-              min="5"
-              max="100"
-              step="5"
-              .value=${String(d.outage_max_brightness_pct ?? 50)}
-              @input=${(ev) => this._setOutageDraftField("outage_max_brightness_pct", Number(ev.target.value))}
-            />
+            ${renderOutageSlider(5, 100, 5, d.outage_max_brightness_pct ?? 50, (v) =>
+              this._setOutageDraftField("outage_max_brightness_pct", v)
+            )}
           </div>
           <div class="room-cfg-toggle-row">
             <div class="room-cfg-toggle-text">
@@ -5310,75 +5311,45 @@ class PassableLightingCard extends LitElement {
                     <span class="room-cfg-label">Tier 1 (Low Battery) SoC Threshold</span>
                     <span class="room-cfg-val">&lt; ${d.outage_tier1_soc_pct ?? 50}%</span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="25"
-                    max="80"
-                    step="5"
-                    .value=${String(d.outage_tier1_soc_pct ?? 50)}
-                    @input=${(ev) => this._setOutageDraftField("outage_tier1_soc_pct", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(25, 80, 5, d.outage_tier1_soc_pct ?? 50, (v) =>
+                    this._setOutageDraftField("outage_tier1_soc_pct", v)
+                  )}
                 </div>
                 <div class="room-cfg-field">
                   <div class="room-cfg-slider-head">
                     <span class="room-cfg-label">Tier 1 Max Brightness</span>
                     <span class="room-cfg-val">${d.outage_tier1_max_brightness_pct ?? 25}%</span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="5"
-                    max="100"
-                    step="5"
-                    .value=${String(d.outage_tier1_max_brightness_pct ?? 25)}
-                    @input=${(ev) => this._setOutageDraftField("outage_tier1_max_brightness_pct", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(5, 100, 5, d.outage_tier1_max_brightness_pct ?? 25, (v) =>
+                    this._setOutageDraftField("outage_tier1_max_brightness_pct", v)
+                  )}
                 </div>
                 <div class="room-cfg-field">
                   <div class="room-cfg-slider-head">
                     <span class="room-cfg-label">Critical Tier 2 SoC Threshold</span>
                     <span class="room-cfg-val">&lt; ${d.outage_tier2_soc_pct ?? 20}%</span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="5"
-                    max="45"
-                    step="5"
-                    .value=${String(d.outage_tier2_soc_pct ?? 20)}
-                    @input=${(ev) => this._setOutageDraftField("outage_tier2_soc_pct", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(5, 45, 5, d.outage_tier2_soc_pct ?? 20, (v) =>
+                    this._setOutageDraftField("outage_tier2_soc_pct", v)
+                  )}
                 </div>
                 <div class="room-cfg-field">
                   <div class="room-cfg-slider-head">
                     <span class="room-cfg-label">Critical Tier 2 Max Brightness</span>
                     <span class="room-cfg-val">${d.outage_tier2_max_brightness_pct ?? 15}%</span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="5"
-                    max="100"
-                    step="5"
-                    .value=${String(d.outage_tier2_max_brightness_pct ?? 15)}
-                    @input=${(ev) => this._setOutageDraftField("outage_tier2_max_brightness_pct", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(5, 100, 5, d.outage_tier2_max_brightness_pct ?? 15, (v) =>
+                    this._setOutageDraftField("outage_tier2_max_brightness_pct", v)
+                  )}
                 </div>
                 <div class="room-cfg-field">
                   <div class="room-cfg-slider-head">
                     <span class="room-cfg-label">Solar Recovery Hysteresis</span>
                     <span class="room-cfg-val">+${d.outage_soc_hysteresis_pct ?? 5}%</span>
                   </div>
-                  <input
-                    type="range"
-                    class="room-cfg-range"
-                    min="2"
-                    max="15"
-                    step="1"
-                    .value=${String(d.outage_soc_hysteresis_pct ?? 5)}
-                    @input=${(ev) => this._setOutageDraftField("outage_soc_hysteresis_pct", Number(ev.target.value))}
-                  />
+                  ${renderOutageSlider(2, 15, 1, d.outage_soc_hysteresis_pct ?? 5, (v) =>
+                    this._setOutageDraftField("outage_soc_hysteresis_pct", v)
+                  )}
                   <span class="room-cfg-help">
                     Recovers to Tier 1 at ≥ ${Math.min(100, Number(d.outage_tier2_soc_pct ?? 20) + Number(d.outage_soc_hysteresis_pct ?? 5))}% and Base Cap at ≥ ${Math.min(100, Number(d.outage_tier1_soc_pct ?? 50) + Number(d.outage_soc_hysteresis_pct ?? 5))}%.
                   </span>
@@ -11675,12 +11646,20 @@ class PassableLightingCard extends LitElement {
         width: 76px;
         flex: none;
       }
+      .slider-track.outage-cfg-slider {
+        width: 100%;
+        flex: none;
+        margin: 6px 0;
+      }
       .slider-fill {
         height: 100%;
         border-radius: 8px 2px 2px 8px;
         background: var(--m3-amber);
         pointer-events: none;
         z-index: 1;
+      }
+      .slider-fill.primary {
+        background: var(--m3-primary);
       }
       .slider-fill.master {
         background: linear-gradient(90deg, var(--m3-amber), color-mix(in srgb, var(--m3-amber) 75%, #fff));
@@ -11712,6 +11691,9 @@ class PassableLightingCard extends LitElement {
         box-shadow: 0 0 0 3px var(--m3-surface-low);
         transition: width var(--m3-effects-fast), height var(--m3-effects-fast);
       }
+      .dimmer-range.primary::-webkit-slider-thumb {
+        background: var(--m3-primary);
+      }
       .dimmer-range:active::-webkit-slider-thumb {
         width: 2px;
         height: 30px;
@@ -11723,6 +11705,9 @@ class PassableLightingCard extends LitElement {
         background: var(--m3-amber);
         border: none;
         box-shadow: 0 0 0 3px var(--m3-surface-low);
+      }
+      .dimmer-range.primary::-moz-range-thumb {
+        background: var(--m3-primary);
       }
       .dimmer-range:active::-moz-range-thumb {
         width: 2px;
